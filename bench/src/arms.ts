@@ -14,6 +14,9 @@ export const BUILD_COMMAND = 'sandpit build "$HOME/game"';
 
 export const SETTINGS_FILE_TEXT = '{"version":1,"gameDir":"game","seed":1}';
 
+/** Where the kit tarball is kept on the machine. On a real Sprite `$SANDPIT_ROOT` is `/`. */
+export const KIT_TGZ = '$SANDPIT_ROOT/opt/sandpit/kit.tgz';
+
 /**
  * The reinstall script of the "git plus reinstall" arm: the script a careful adult could set up.
  * It reinstalls the project's packages, reinstalls the global tool from the kit tarball kept on
@@ -21,7 +24,7 @@ export const SETTINGS_FILE_TEXT = '{"version":1,"gameDir":"game","seed":1}';
  */
 export const REINSTALL_COMMANDS: readonly string[] = [
   'cd "$HOME/game" && (npm ci --no-audit --no-fund || npm install --no-audit --no-fund)',
-  'npm install -g --no-audit --no-fund "$SANDPIT_ROOT/kit/"*.tgz',
+  `npm install -g --no-audit --no-fund "${KIT_TGZ}"`,
   `mkdir -p "$HOME/.config/sandpit" && printf '%s\\n' '${SETTINGS_FILE_TEXT}' > "$HOME/.config/sandpit/pit.json"`,
 ];
 
@@ -39,6 +42,8 @@ export interface ArmContext {
   /** Null to skip the build step (a project with nothing to build). */
   buildCommand?: string | null;
   reinstallCommands?: readonly string[];
+  /** False to leave the pit service alone after the git arms. Default: it is restarted. */
+  restartService?: boolean;
   now?: () => number;
   sleep?: (ms: number) => Promise<void>;
 }
@@ -85,6 +90,23 @@ export async function gitReinstallArm(ctx: ArmContext, clock?: Clock): Promise<v
   }
 }
 
+/**
+ * Stops and starts the pit service. The slider does not need this: a restore brings the service
+ * back by itself. A service that will not start is not an error here; the play-test then says so.
+ */
+export async function restartService(driver: SpriteDriver, name: string): Promise<void> {
+  try {
+    await driver.stop(name);
+  } catch {
+    // Already stopped, or not answering.
+  }
+  try {
+    await driver.start(name);
+  } catch {
+    // The play-test reports a pit that is down.
+  }
+}
+
 /** The play-test, with "no answer" counted as a failed play-test. */
 export async function safePlaytest(playtest: Playtest, driver: SpriteDriver, name: string): Promise<Verdict> {
   try {
@@ -98,7 +120,7 @@ export async function safePlaytest(playtest: Playtest, driver: SpriteDriver, nam
 /**
  * Recovers with one arm and reports whether a play-test passed in time.
  * The clock starts when the arm's first command is sent. After the arm's commands the game is
- * built once, then the play-test runs every `pollMs` until it passes or `limitMs` is up.
+ * built once, the pit service is restarted (git arms only), then the play-test runs every `pollMs` until it passes or `limitMs` is up.
  * No arm is retried and no arm gets other help. A driver call that throws is passed on to the caller.
  */
 export async function recover(arm: Arm, ctx: ArmContext): Promise<ArmOutcome> {
@@ -117,6 +139,8 @@ export async function recover(arm: Arm, ctx: ArmContext): Promise<ArmOutcome> {
   if (build !== null && now() - clock.t0 < limitMs) {
     await ctx.driver.exec(ctx.name, build, { timeoutMs: left(clock) });
   }
+  // The play-test is asked of the pit service, so after the git arms the service is restarted.
+  if (arm !== 'slider' && ctx.restartService !== false) await restartService(ctx.driver, ctx.name);
 
   for (;;) {
     const verdict = await safePlaytest(ctx.playtest, ctx.driver, ctx.name);

@@ -198,3 +198,30 @@ repository.
 
 No number is published unless a file in `docs/evidence/` written by a `bench/` script produces
 it. Until such a file exists, the place for the number reads "Not run yet."
+
+## Amendment 2026-12-28, before the first run
+
+No measurement had been made when this note was added. It changes method only, and holds no
+results.
+
+1. Where the kit tarball is kept (section 4, step 2 of the reinstall script). The step is now
+   `npm install -g --no-audit --no-fund "$SANDPIT_ROOT/opt/sandpit/kit.tgz"`. Why: that is the
+   one place a pit keeps the tarball (`/opt/sandpit/kit.tgz` on a Sprite, where `$SANDPIT_ROOT`
+   is `/`). On the laptop stand-in the tarball sits at the same path inside the machine's
+   folder, so it is part of the machine and of every checkpoint, and the script reinstalls from
+   the machine's own copy. The scripted wreck `kit-source-gone` was changed to match before it
+   was ever run: it now deletes `$SANDPIT_ROOT/opt/sandpit/kit.tgz` instead of
+   `$SANDPIT_ROOT/kit`.
+2. The pit service is restarted after the git arms (section 3, step 7). The play-test is asked
+   of the machine's own pit service. A restore brings that service back by itself. The git arms
+   do not, so after the arm's commands and the one `sandpit build`, the git arm and the git plus
+   reinstall arm stop the pit service and start it again, inside the 60 seconds. Why: without
+   this a git arm could fail only because the service was down or still held what it read
+   before the wreck. This helps the git arms, not the slider.
+3. A pit that is down (sections 3 and 5). If the pit service is not running the play-test
+   starts it once. If it is down or will not start, the play-test's answer is "not working"
+   with the reason `pit-down`. This is a failed play-test like any other.
+4. Our own queue is not timed (sections 3 and 9). Checkpoints, restores and forks go through a
+   rate limiter that makes callers wait. The bench waits until the limiter has room before it
+   starts the recovery clock, and before each timed checkpoint and restore, so the time spent
+   in our own queue is in no measurement.

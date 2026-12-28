@@ -42,6 +42,13 @@ export interface RunOptions {
   wreckLimitMs?: number;
   /** Extra environment for the wreck commands. */
   wreckEnv?: Record<string, string>;
+  /** False to leave the pit service alone after the git arms. Default: it is restarted. */
+  restartService?: boolean;
+  /**
+   * Awaited just before the recovery clock starts. The command line entry uses it to wait until
+   * the rate limiter has room, so our own queue is never counted as recovery time.
+   */
+  beforeRecovery?: () => Promise<void>;
 }
 
 export interface RunWrecksOptions extends RunOptions {
@@ -154,6 +161,8 @@ export async function runOne(options: RunOptions, wreck: Wreck, arm: Arm, run: n
     if (options.pollMs !== undefined) ctx.pollMs = options.pollMs;
     if (options.buildCommand !== undefined) ctx.buildCommand = options.buildCommand;
     if (options.reinstallCommands !== undefined) ctx.reinstallCommands = options.reinstallCommands;
+    if (options.restartService !== undefined) ctx.restartService = options.restartService;
+    if (options.beforeRecovery) await options.beforeRecovery();
     const outcome = await recover(arm, ctx);
     line.recovered = outcome.recovered;
     line.seconds = outcome.seconds;

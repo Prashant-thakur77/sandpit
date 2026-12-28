@@ -115,7 +115,7 @@
     "id": "kit-source-gone",
     "kind": "tools",
     "name": "Throw away the building blocks and the box they came in",
-    "commands": ["rm -rf \"$SANDPIT_ROOT/kit\" \"$HOME/game/node_modules\""],
+    "commands": ["rm -f \"$SANDPIT_ROOT/opt/sandpit/kit.tgz\" && rm -rf \"$HOME/game/node_modules\""],
     "guest": false,
     "expect": { "slider": "recovers", "git": "does not", "gitReinstall": "does not" }
   },

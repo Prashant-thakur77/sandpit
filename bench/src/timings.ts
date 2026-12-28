@@ -24,6 +24,11 @@ export interface TimingsOptions {
   change?: (driver: SpriteDriver, name: string, step: number) => Promise<void>;
   playingLimitMs?: number;
   playingPollMs?: number;
+  /**
+   * Awaited before each timed checkpoint and restore, outside the clock. The command line entry
+   * uses it to wait until the rate limiter has room, so our own queue is never timed.
+   */
+  beforeOp?: () => Promise<void>;
 }
 
 const message = (err: unknown) => (err instanceof Error ? err.message : String(err)).slice(0, 500);
@@ -64,6 +69,7 @@ export async function runTimings(options: TimingsOptions): Promise<TimingLine[]>
       let saved = false;
       try {
         await change(driver, fork, i * 2 - 1);
+        if (options.beforeOp) await options.beforeOp();
         const start = Date.now();
         await driver.checkpoint(fork, id, 'timing run');
         await write({ op: 'checkpoint', ms: Date.now() - start });
@@ -81,6 +87,7 @@ export async function runTimings(options: TimingsOptions): Promise<TimingLine[]>
       } catch {
         // The restore is still timed; it just has less to undo.
       }
+      if (options.beforeOp) await options.beforeOp();
       const start = Date.now();
       try {
         await driver.restore(fork, id);

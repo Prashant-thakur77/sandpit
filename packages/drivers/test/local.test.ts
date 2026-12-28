@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto';
 import { existsSync } from 'node:fs';
-import { mkdir, mkdtemp, readFile, readdir, rm, symlink, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, readFile, readdir, rm, stat, symlink, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { dirname, join, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -465,6 +465,60 @@ describe('local driver: checkpoint, restore, fork', () => {
     release();
     await pending;
     expect(existsSync(join(dataDir, 'sprites', name, 'checkpoints', 'd1'))).toBe(true);
+  });
+});
+
+describe('local driver: folders a wreck locked', () => {
+  const LOCK = 'chmod 000 "$HOME/game"';
+
+  beforeEach(async () => {
+    await driver.create('wreck-1', { labels: [], template: 'pit' });
+    const made = await driver.exec('wreck-1', 'mkdir -p "$HOME/game/deep" && printf "ok\\n" > "$HOME/game/deep/file" && printf "top\\n" > "$HOME/game/top"');
+    expect(made.code, made.stderr).toBe(0);
+    await driver.checkpoint('wreck-1', 'good');
+  });
+
+  afterEach(async () => {
+    // Whatever a test left locked must not stop the temp folder from being removed.
+    await driver.exec('wreck-1', 'chmod -R u+rwX "$HOME" 2>/dev/null; true').catch(() => undefined);
+  });
+
+  it('restores after the game folder was locked', async () => {
+    expect((await driver.exec('wreck-1', LOCK)).code).toBe(0);
+    expect((await driver.exec('wreck-1', 'cat "$HOME/game/top"')).code).not.toBe(0);
+    await driver.restore('wreck-1', 'good');
+    const read = await driver.exec('wreck-1', 'cat "$HOME/game/deep/file" "$HOME/game/top"');
+    expect(read.stdout).toBe('ok\ntop\n');
+    // Nothing of the old root is left behind.
+    expect((await readdir(join(dataDir, 'sprites', 'wreck-1'))).filter((entry) => entry.startsWith('.root-'))).toEqual([]);
+  });
+
+  it('destroys after the game folder was locked', async () => {
+    expect((await driver.exec('wreck-1', LOCK)).code).toBe(0);
+    await driver.destroy('wreck-1');
+    expect(await driver.get('wreck-1')).toBeNull();
+    expect(existsSync(join(dataDir, 'sprites', 'wreck-1'))).toBe(false);
+  });
+
+  it('checkpoints a locked folder as it is, restores it locked, and drops old checkpoints that hold one', async () => {
+    const small = createLocalDriver({ dataDir, limiter, keepCheckpoints: 2 });
+    expect((await small.exec('wreck-1', LOCK)).code).toBe(0);
+    await small.checkpoint('wreck-1', 'locked');
+    const game = join(small.rootOf('wreck-1'), 'home', 'game');
+    // The machine is still locked, and so is the copy.
+    expect((await stat(game)).mode & 0o777).toBe(0);
+    expect((await stat(join(dataDir, 'sprites', 'wreck-1', 'checkpoints', 'locked', 'home', 'game'))).mode & 0o777).toBe(0);
+
+    expect((await small.exec('wreck-1', 'chmod 755 "$HOME/game" && rm -rf "$HOME/game"')).code).toBe(0);
+    await small.restore('wreck-1', 'locked');
+    expect((await stat(game)).mode & 0o777).toBe(0);
+    expect((await small.exec('wreck-1', 'chmod 755 "$HOME/game" && cat "$HOME/game/deep/file"')).stdout).toBe('ok\n');
+
+    // Two more checkpoints push "good" and then "locked" out; the locked copy is removed cleanly.
+    await small.checkpoint('wreck-1', 'c3');
+    await small.checkpoint('wreck-1', 'c4');
+    expect((await small.listCheckpoints('wreck-1')).map((c) => c.id)).toEqual(['c3', 'c4']);
+    expect((await readdir(join(dataDir, 'sprites', 'wreck-1', 'checkpoints'))).sort()).toEqual(['c3', 'c4']);
   });
 });
 

@@ -12,7 +12,7 @@
 import { execFile, spawn } from 'node:child_process';
 import type { ChildProcess } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
-import { mkdir, readFile, readdir, rename, rm, writeFile } from 'node:fs/promises';
+import { chmod, lstat, mkdir, readFile, readdir, rename, rm, writeFile } from 'node:fs/promises';
 import { createServer } from 'node:net';
 import { dirname, join, resolve } from 'node:path';
 import { promisify } from 'node:util';
@@ -204,17 +204,102 @@ export function createLocalDriver(options: LocalDriverOptions): LocalDriver {
     return info;
   }
 
+  // Gives the owner read, write and search access to a folder and everything in it, so a tree
+  // that a command locked (chmod 000) can still be removed. Links are not followed.
+  async function makeWritable(target: string): Promise<void> {
+    assertInside(spritesDir, target, 'folder to unlock');
+    try {
+      await execFileAsync('chmod', ['-R', 'u+rwX', '--', target]);
+    } catch {
+      // Best effort: whatever could not be changed shows up when the folder is removed.
+    }
+  }
+
+  // Lets the owner read every folder and file under `dir` and returns what it changed, with the
+  // modes they had. Only entries the owner could not read are touched.
+  async function openForReading(dir: string): Promise<{ rel: string; mode: number }[]> {
+    const changed: { rel: string; mode: number }[] = [];
+    async function visit(abs: string, rel: string): Promise<void> {
+      let info;
+      try {
+        info = await lstat(abs);
+      } catch {
+        return;
+      }
+      if (info.isSymbolicLink()) return;
+      const mode = info.mode & 0o7777;
+      if (info.isDirectory()) {
+        if ((mode & 0o500) !== 0o500) {
+          try {
+            await chmod(abs, mode | 0o500);
+            changed.push({ rel, mode });
+          } catch {
+            return;
+          }
+        }
+        let names: string[];
+        try {
+          names = await readdir(abs);
+        } catch {
+          return;
+        }
+        for (const entry of names) await visit(join(abs, entry), join(rel, entry));
+      } else if (info.isFile() && (mode & 0o400) === 0) {
+        try {
+          await chmod(abs, mode | 0o400);
+          changed.push({ rel, mode });
+        } catch {
+          // Not ours to change.
+        }
+      }
+    }
+    await visit(dir, '');
+    return changed;
+  }
+
   // Full copy of a folder. Both ends must be inside this Sprite store.
+  // A tree with folders its owner cannot read (a wreck ran chmod 000) is copied too: those
+  // entries are opened for the copy and get their old modes back, in the source and in the copy.
   async function copyTree(from: string, to: string): Promise<void> {
     assertInside(spritesDir, from, 'copy source');
     assertInside(spritesDir, to, 'copy target');
-    await execFileAsync('cp', ['-a', '--reflink=auto', from, to]);
+    try {
+      await execFileAsync('cp', ['-a', '--reflink=auto', from, to]);
+      return;
+    } catch (err) {
+      await removeTree(to);
+      const opened = await openForReading(from);
+      if (opened.length === 0) throw err;
+      try {
+        await execFileAsync('cp', ['-a', '--reflink=auto', from, to]);
+      } finally {
+        // Deepest first, so a folder is locked again only after what is inside it.
+        for (const { rel, mode } of opened.reverse()) {
+          for (const base of [to, from]) {
+            try {
+              await chmod(join(base, rel), mode);
+            } catch {
+              // The copy may have stopped before it got here.
+            }
+          }
+        }
+      }
+    }
   }
 
+  // Removes a folder of this Sprite store. If part of it is locked, the owner's access is put
+  // back first: only on that folder, and only because it is about to be deleted.
   async function removeTree(target: string): Promise<void> {
     assertInside(spritesDir, target, 'folder to remove');
     if (resolve(target) === spritesDir) throw new LocalDriverError('bad_path', 'refusing to remove the Sprite store');
-    await rm(target, { recursive: true, force: true });
+    try {
+      await rm(target, { recursive: true, force: true });
+    } catch (err) {
+      const code = (err as NodeJS.ErrnoException).code;
+      if (code !== 'EACCES' && code !== 'EPERM' && code !== 'ENOTEMPTY') throw err;
+      await makeWritable(target);
+      await rm(target, { recursive: true, force: true });
+    }
   }
 
   // The environment a Sprite's commands and service see. Nothing from this process is passed on.

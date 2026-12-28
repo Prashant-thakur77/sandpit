@@ -2,14 +2,18 @@
 //   tsx src/cli.ts wrecks [--origin scripted] [--only <id>] [--runs 3]
 //   tsx src/cli.ts controls
 //   tsx src/cli.ts timings [--n 100]
-// The driver comes from SANDPIT_DRIVER (default: the laptop stand-in).
+//   tsx src/cli.ts report
+// The driver comes from SANDPIT_DRIVER (default: the laptop stand-in). The stand-in keeps its
+// machines in SANDPIT_DATA (default: .sandpit/bench/ in this repository).
 // Nothing is written unless bench/RULES.md is committed and unchanged.
 
+import { createOpsLimiter } from '@sandpit/core';
 import { createDriverFromEnv } from '@sandpit/drivers';
 import type { SpriteDriver } from '@sandpit/drivers';
 import { runControls } from './controls.js';
 import { createEvidenceWriter, rulesAreCommitted } from './evidence.js';
-import { makeGolden, playtest } from './pit-hooks.js';
+import { benchDataDir, createPitHooks, pitServiceCommand, waitForRoom } from './pit-hooks.js';
+import { report } from './report.js';
 import { loadScriptedWrecks, runWrecks } from './run-wrecks.js';
 import { armRunCounts } from './tables.js';
 import { runTimings } from './timings.js';
@@ -24,8 +28,12 @@ function flag(args: readonly string[], name: string): string | undefined {
 
 async function main(): Promise<number> {
   const [command, ...args] = process.argv.slice(2);
+  if (command === 'report') {
+    process.stdout.write(await report());
+    return 0;
+  }
   if (command !== 'wrecks' && command !== 'controls' && command !== 'timings') {
-    console.error('usage: cli.ts wrecks|controls|timings [--origin scripted] [--only <id>] [--runs 3] [--n 100]');
+    console.error('usage: cli.ts wrecks|controls|timings|report [--origin scripted] [--only <id>] [--runs 3] [--n 100]');
     return 2;
   }
   const rules = await rulesAreCommitted();
@@ -34,17 +42,25 @@ async function main(): Promise<number> {
     return 2;
   }
 
-  const driver: SpriteDriver = createDriverFromEnv(process.env);
+  const dataDir = benchDataDir(process.env);
+  const limiter = createOpsLimiter();
+  const driver: SpriteDriver = createDriverFromEnv(
+    { ...process.env, SANDPIT_DATA: dataDir },
+    { limiter, serviceCommand: pitServiceCommand() },
+  );
+  const { makeGolden, playtest } = createPitHooks({ dataDir, log: (line) => console.log(line) });
   const where: Where = driver.kind === 'local' ? 'laptop stand-in' : 'wreck fork';
   const writer = await createEvidenceWriter({ where, driver: driver.kind });
   try {
     const golden = await makeGolden(driver, GOLDEN_SPRITE);
-    const base = { driver, golden, playtest, origin: 'scripted' as Origin };
+    // A slider run needs one restore; the wait for room happens before the recovery clock starts.
+    const base = { driver, golden, playtest, origin: 'scripted' as Origin, beforeRecovery: () => waitForRoom(limiter, 1) };
 
     if (command === 'timings') {
       const n = Number(flag(args, 'n') ?? 100);
-      const lines = await runTimings({ driver, golden, playtest, writer, n });
-      console.log(`wrote ${lines.length} timing lines (${where})`);
+      const lines = await runTimings({ driver, golden, playtest, writer, n, beforeOp: () => waitForRoom(limiter, 1) });
+      const failed = lines.filter((line) => line.ms === null).length;
+      console.log(`wrote ${lines.length} timing lines (${where}); ${failed} failed`);
       return 0;
     }
 

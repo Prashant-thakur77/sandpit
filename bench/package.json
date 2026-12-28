@@ -8,7 +8,8 @@
     "typecheck": "tsc -p tsconfig.typecheck.json",
     "wrecks": "tsx src/cli.ts wrecks",
     "controls": "tsx src/cli.ts controls",
-    "timings": "tsx src/cli.ts timings"
+    "timings": "tsx src/cli.ts timings",
+    "report": "tsx src/cli.ts report"
   },
   "dependencies": {
     "@sandpit/core": "workspace:*",

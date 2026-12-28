@@ -14,7 +14,6 @@ import { recover } from '../src/arms.js';
 import { noopWreckControl, restoreToCurrentControl, runControls } from '../src/controls.js';
 import { CONTROLS_FILE, createEvidenceWriter, readEvidence, wrecksFile } from '../src/evidence.js';
 import type { EvidenceWriter } from '../src/evidence.js';
-import { PIT_HOOKS_NOT_WIRED, makeGolden, playtest as unwiredPlaytest } from '../src/pit-hooks.js';
 import { loadScriptedWrecks, runOne, runWrecks } from '../src/run-wrecks.js';
 import type { RunOptions } from '../src/run-wrecks.js';
 import { armRunCounts, scriptedWreckRows, timingRows, wreckCells } from '../src/tables.js';
@@ -164,7 +163,10 @@ describe('runs that go wrong are recorded, not dropped', () => {
   });
 
   it('a play-test that throws counts as a failed play-test', async () => {
-    const line = await runOne({ ...options, playtest: unwiredPlaytest }, NOOP, 'slider', 1);
+    const throwing: Playtest = async () => {
+      throw new Error('the play-test fell over');
+    };
+    const line = await runOne({ ...options, playtest: throwing }, NOOP, 'slider', 1);
     expect(line.error).toContain('no-answer');
   });
 
@@ -174,9 +176,35 @@ describe('runs that go wrong are recorded, not dropped', () => {
     expect(line.broke).toBeNull();
   });
 
-  it('the default pit hooks say they are not wired', async () => {
-    await expect(makeGolden(driver, 'pit-x')).rejects.toThrow(PIT_HOOKS_NOT_WIRED);
-    await expect(unwiredPlaytest(driver, 'pit-x')).rejects.toThrow(PIT_HOOKS_NOT_WIRED);
+  it('the git arms restart the pit service after their commands, the slider does not', async () => {
+    const calls: string[] = [];
+    const watched = Object.create(driver) as LocalDriver;
+    watched.stop = async (name) => {
+      calls.push('stop');
+      return driver.stop(name);
+    };
+    watched.start = async (name) => {
+      calls.push('start');
+      return driver.start(name);
+    };
+    // The fork is started once before the wreck; anything after that is the restart.
+    await runOne({ ...options, driver: watched }, TRACKED_GONE, 'git', 1);
+    expect(calls).toEqual(['start', 'stop', 'start']);
+    calls.length = 0;
+    await runOne({ ...options, driver: watched }, TRACKED_GONE, 'slider', 1);
+    expect(calls).toEqual(['start']);
+    calls.length = 0;
+    await runOne({ ...options, driver: watched, restartService: false }, IGNORED_GONE, 'git+reinstall', 1);
+    expect(calls).toEqual(['start']);
+  });
+
+  it('waits for the caller before the recovery clock starts, and only when there is a recovery', async () => {
+    let waits = 0;
+    const waiting = { ...options, beforeRecovery: async () => { waits++; } };
+    await runOne(waiting, NOOP, 'slider', 1);
+    expect(waits).toBe(0);
+    await runOne(waiting, TRACKED_GONE, 'slider', 1);
+    expect(waits).toBe(1);
   });
 });
 
