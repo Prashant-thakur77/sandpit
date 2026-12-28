@@ -1,0 +1,54 @@
+/* Design tokens (specs/ui.md 2.1). Three looks, and a dark variant of the sand look. */
+:root {
+  --sand-50: #FBF4E4; --sand-200: #EBD9B4; --ink-sand: #2B2118; --ink-soft-sand: #5C4B37;
+  --sea: #0B5C7A; --sea-deep: #084660; --wreck: #B3261E; --wreck-deep: #8C1D18;
+  --works-sand: #1E6B3A; --broken-sand: #A8321F; --navy: #1B2A6B; --sun-sand: #F2C14E; --edge-sand: #7A5C22;
+  --knit-red: #7B1E1E; --knit-cream: #FBF4E4; --knit-green: #14532D; --knit-gold: #F2C14E;
+  --stitch-ink: #2B2118;
+  --font: ui-rounded, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  --mono: ui-monospace, Menlo, Consolas, monospace;
+  --radius: 12px;
+  --shadow: 0 2px 0 rgba(43, 33, 24, .25);
+  --term-bg: #1D1D1D; --term-ink: #D8F5D0;
+}
+html, html[data-look="sand"] {
+  color-scheme: light;
+  --bg: #FBF4E4; --panel: #EBD9B4; --ink: #2B2118; --ink-soft: #5C4B37; --link: #0B5C7A;
+  --primary: #0B5C7A; --primary-deep: #084660; --on-primary: #FFFFFF;
+  --danger: #B3261E; --danger-deep: #8C1D18; --on-danger: #FFFFFF; --btn-edge: transparent;
+  --works: #1E6B3A; --broken: #A8321F; --ring: #1B2A6B; --sun: #F2C14E; --on-sun: #2B2118; --edge: #7A5C22;
+  --focus: #2B2118; --track: #EBD9B4; --field: #FFFFFF; --on-field: #2B2118;
+  --yarn: #7A5C22; --yarn-fill: #FBF4E4;
+}
+@media (prefers-color-scheme: dark) {
+  html, html[data-look="sand"] {
+    color-scheme: dark;
+    --bg: #1F1810; --panel: #33281B; --ink: #FBF4E4; --ink-soft: #D9C7A3; --link: #8FD0EA;
+    --primary: #8FD0EA; --primary-deep: #6FB8D6; --on-primary: #10202A;
+    --danger: #FF8A7A; --danger-deep: #F06A58; --on-danger: #2B0D0A;
+    --works: #7FD49B; --broken: #FF9E8A; --ring: #AEBBFF; --sun: #F2C14E; --on-sun: #2B2118; --edge: #C9A45C;
+    --focus: #FBF4E4; --track: #4A3B28; --field: #120E09; --on-field: #FBF4E4;
+    --yarn: #C9A45C; --yarn-fill: #33281B;
+  }
+}
+html[data-look="sweater"] {
+  color-scheme: dark;
+  --bg: #7B1E1E; --panel: #14532D; --ink: #FBF4E4; --ink-soft: #EBD9B4; --link: #F2C14E;
+  --primary: #FBF4E4; --primary-deep: #EBD9B4; --on-primary: #2B2118;
+  --danger: #B3261E; --danger-deep: #8C1D18; --on-danger: #FFFFFF; --btn-edge: #FBF4E4;
+  --works: #FBF4E4; --broken: #F2C14E; --ring: #F2C14E; --sun: #F2C14E; --on-sun: #2B2118; --edge: #FBF4E4;
+  --focus: #FBF4E4; --track: transparent; --field: #FBF4E4; --on-field: #2B2118;
+  --yarn: #FBF4E4; --yarn-fill: #7B1E1E;
+}
+html[data-look="plain"] {
+  color-scheme: light;
+  --bg: #FFFFFF; --panel: #FFFFFF; --ink: #000000; --ink-soft: #595959; --link: #0000EE;
+  --primary: #FFFFFF; --primary-deep: #FFFFFF; --on-primary: #000000;
+  --danger: #FFFFFF; --danger-deep: #FFFFFF; --on-danger: #000000; --btn-edge: #000000;
+  --works: #000000; --broken: #000000; --ring: #000000; --sun: #FFFFFF; --on-sun: #000000; --edge: #000000;
+  --focus: #000000; --track: #FFFFFF; --field: #FFFFFF; --on-field: #000000;
+  --yarn: #000000; --yarn-fill: #FFFFFF;
+  --font: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  --radius: 0px; --shadow: none;
+  --term-bg: #FFFFFF; --term-ink: #000000;
+}

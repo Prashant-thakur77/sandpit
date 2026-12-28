@@ -1,0 +1,148 @@
+// Guest page parts: the terminal pane, the wreck button and the memory tab.
+import { useEffect, useRef, useState } from 'react';
+import { ApiError, get } from '../api';
+import type { DotView } from '../api';
+import { A } from '../copy/adult';
+import { C } from '../copy/child';
+import { Button, Link, useApp } from '../ui';
+
+export interface Listings { before?: string | undefined; after?: string | undefined; back?: string | undefined; now?: string | undefined }
+
+function Listing({ head, text }: { head: string; text: string }) {
+  const [copied, setCopied] = useState(false);
+  return (
+    <div className="term-part">
+      <div className="term-head"><span>{head}</span><button type="button" className="linkish" onClick={() => { void navigator.clipboard?.writeText(text).then(() => { setCopied(true); setTimeout(() => setCopied(false), 1500); }, () => {}); }}>{copied ? A.copied : A.copy}</button></div>
+      <pre tabIndex={0}>{text}</pre>
+    </div>
+  );
+}
+
+export function TerminalPane({ mine, twin }: { mine: Listings; twin: Listings | null }) {
+  const col = (name: string, l: Listings) => {
+    const parts: [string, string | undefined][] = [[A.termBefore, l.before], [A.termAfter, l.after], [A.termBack, l.back]];
+    const have = parts.filter((p): p is [string, string] => typeof p[1] === 'string' && p[1] !== '');
+    return (
+      <div className="term-col">
+        <h3>{name}</h3>
+        {have.length === 0 && !l.now ? <p className="soft">{A.termEmpty}</p> : null}
+        {have.length === 0 && l.now ? <Listing head={A.termNow} text={l.now} /> : null}
+        {have.map(([h, t]) => <Listing key={h} head={h} text={t} />)}
+      </div>
+    );
+  };
+  return (
+    <section className="term" aria-labelledby="term-h">
+      <h2 id="term-h">{A.termHead}</h2>
+      <div className="term-grid">{col(A.termYours, mine)}{twin ? col(A.termTwin, twin) : null}</div>
+    </section>
+  );
+}
+
+/** Red, hold for one second. A short press, plain mode and reduced motion ask "Wreck it?" in its place. */
+export function WreckButton({ onWreck, state, reason }: { onWreck(id: string): void; state: 'idle' | 'running' | 'used'; reason?: string | undefined }) {
+  const { calm } = useApp();
+  const [holding, setHolding] = useState(false);
+  const [confirm, setConfirm] = useState<string | null>(null);
+  const [pick, setPick] = useState(false);
+  const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const fired = useRef(false);
+  const yes = useRef<HTMLButtonElement>(null);
+  useEffect(() => { if (confirm !== null) yes.current?.focus(); }, [confirm]);
+  useEffect(() => () => { if (timer.current) clearTimeout(timer.current); }, []);
+  const off = state !== 'idle';
+  const down = (): void => {
+    if (off || calm || holding) return;
+    fired.current = false; setHolding(true);
+    timer.current = setTimeout(() => { fired.current = true; setHolding(false); setConfirm(null); onWreck('everything'); }, 1000);
+  };
+  const up = (): void => { if (timer.current) clearTimeout(timer.current); timer.current = null; setHolding(false); };
+  return (
+    <div className="wreck">
+      <div className="row">
+        <button
+          type="button" className={`btn btn-danger wreck-btn${holding ? ' is-holding' : ''}`} aria-disabled={off} aria-busy={state === 'running' || undefined} aria-describedby="wreck-why"
+          onPointerDown={(e) => { if (e.button === 0) down(); }} onPointerUp={up} onPointerLeave={up} onPointerCancel={up}
+          onKeyDown={(e) => { if ((e.key === ' ' || e.key === 'Enter') && !e.repeat) down(); }} onKeyUp={(e) => { if (e.key === ' ' || e.key === 'Enter') up(); }} onBlur={up}
+          onClick={() => { if (off || fired.current) { fired.current = false; return; } setConfirm('everything'); }}
+        >
+          <svg className="wreck-ring" aria-hidden="true" width="26" height="26" viewBox="0 0 26 26"><circle cx="13" cy="13" r="10" fill="none" stroke="currentColor" strokeOpacity=".4" strokeWidth="3" /><circle className="wreck-fill" cx="13" cy="13" r="10" fill="none" stroke="currentColor" strokeWidth="3" strokeDasharray="63" strokeDashoffset="63" transform="rotate(-90 13 13)" /></svg>
+          {state === 'running' ? A.wrecking : A.wreckAll}
+        </button>
+        <Button aria-expanded={pick} aria-disabled={off} onClick={() => { if (!off) setPick((p) => !p); }}>{A.wreckPick}</Button>
+      </div>
+      <p id="wreck-why" className="soft">{state === 'used' ? reason ?? A.wrecksUsed : state === 'running' ? '' : calm ? '' : A.wreckHold}</p>
+      {pick && !off ? (
+        <ul className="plain-list wreck-list">
+          {A.wrecks.map(([id, name]) => <li key={id}><Button onClick={() => { setPick(false); setConfirm(id); }}>{name}</Button></li>)}
+        </ul>
+      ) : null}
+      {confirm !== null && !off ? (
+        <div className="row confirm" role="group" aria-label={A.wreckConfirm}>
+          <b>{A.wreckConfirm}</b> <span className="soft">{confirm === 'everything' ? A.wreckAll : A.wrecks.find(([id]) => id === confirm)?.[1]}</span>
+          <Button kind="danger" ref={yes} onClick={() => { const id = confirm; setConfirm(null); onWreck(id); }}>{A.yes}</Button>
+          <Button onClick={() => setConfirm(null)}>{A.no}</Button>
+        </div>
+      ) : null}
+    </div>
+  );
+}
+
+interface Hit { dotId: number; fusedRank: number; ranks: { dense?: number; sparse?: number; keyword?: number }; score?: number }
+interface Look { phrase: string; cleaned: string; hits: Hit[]; decision?: { kind?: string; dotId?: number }; alreadyThere?: boolean; standIn?: boolean }
+
+export function RankTable({ hits, dots, pick }: { hits: Hit[]; dots: DotView[]; pick?: number | undefined }) {
+  const r = (n: number | undefined): string => (n === undefined ? 'none' : String(n));
+  return (
+    <div className="table-wrap" tabIndex={0}>
+      <table>
+        <caption>{A.rankHead}</caption>
+        <thead><tr>{A.rankCols.map((c) => <th key={c} scope="col">{c}</th>)}</tr></thead>
+        <tbody>
+          {hits.slice(0, 5).map((h) => {
+            const d = dots.find((x) => x.id === h.dotId);
+            return (
+              <tr key={h.dotId} className={pick === h.dotId ? 'row-pick' : ''}>
+                <th scope="row"><Link href={`/dot/${h.dotId}`}>{d ? d.seq : h.dotId}</Link>{pick === h.dotId ? ' (picked)' : ''}</th>
+                <td>{d?.sentence ?? ''}</td><td>{r(h.ranks?.keyword)}</td><td>{r(h.ranks?.dense)}</td><td>{r(h.ranks?.sparse)}</td><td><b>{h.fusedRank}</b></td>
+              </tr>
+            );
+          })}
+        </tbody>
+      </table>
+    </div>
+  );
+}
+
+export function MemoryTab({ scope, dots, busy, onSay, onLit }: { scope: string; dots: DotView[]; busy: boolean; onSay(text: string): void; onLit(ids: number[]): void }) {
+  const [q, setQ] = useState(A.memoryFill);
+  const [look, setLook] = useState<Look | null>(null);
+  const [note, setNote] = useState('');
+  const [loading, setLoading] = useState(false);
+  const run = async (): Promise<void> => {
+    if (q.trim() === '' || busy || loading) return;
+    setLoading(true); setNote(C.memLooking); setLook(null);
+    try {
+      const phrase = q.trim();
+      const l = await get<Look>(`/api/memory?scope=${encodeURIComponent(scope)}&q=${encodeURIComponent(phrase)}`);
+      setLook(l);
+      setNote(l.hits.length === 0 ? `${C.memNone} ${C.memHint}` : '');
+      onLit(l.decision?.dotId !== undefined ? [l.decision.dotId] : l.hits.slice(0, 3).map((h) => h.dotId));
+      // The same words then go through the usual way in, so the machine goes back.
+      if (l.hits.length > 0) onSay(/^go back/iu.test(phrase) ? phrase : `go back to ${phrase}`);
+    } catch (err) { setNote(err instanceof ApiError && err.notReady ? C.notReady : C.memError); } finally { setLoading(false); }
+  };
+  return (
+    <div>
+      <form className="say" onSubmit={(e) => { e.preventDefault(); void run(); }}>
+        <label htmlFor="mem-q">{A.memoryLabel}</label>
+        <div className="say-row">
+          <input id="mem-q" value={q} maxLength={200} onChange={(e) => setQ(e.target.value)} autoComplete="off" />
+          <Button kind="primary" type="submit" busy={loading} aria-disabled={busy}>{C.go}</Button>
+        </div>
+      </form>
+      {note ? <p role="status">{note}</p> : null}
+      {look && look.hits.length > 0 ? <><RankTable hits={look.hits} dots={dots} pick={look.decision?.dotId} />{look.standIn ? <p className="soft">Memory here is a {C.laptop}.</p> : null}</> : null}
+    </div>
+  );
+}

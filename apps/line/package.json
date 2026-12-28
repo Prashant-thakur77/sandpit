@@ -8,7 +8,7 @@
     ".": "./src/index.ts"
   },
   "scripts": {
-    "build": "tsc -p tsconfig.json && node build.mjs",
+    "build": "tsc -p tsconfig.json && tsc -p web/tsconfig.json && node build.mjs",
     "typecheck": "tsc -p tsconfig.typecheck.json && tsc -p web/tsconfig.json",
     "start": "tsx src/main.ts"
   },
@@ -18,9 +18,13 @@
     "@sandpit/core": "workspace:*",
     "@sandpit/drivers": "workspace:*",
     "@sandpit/kit": "workspace:*",
-    "hono": "^4.6.14"
+    "hono": "^4.6.14",
+    "react": "^19.0.0",
+    "react-dom": "^19.0.0"
   },
   "devDependencies": {
-    "esbuild": "^0.24.2"
+    "esbuild": "^0.24.2",
+    "@types/react": "^19.0.0",
+    "@types/react-dom": "^19.0.0"
   }
 }
