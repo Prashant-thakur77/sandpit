@@ -86,6 +86,11 @@ grants (next section), so no platform token is stored anywhere on a Sprite.
 A connector that is missing is not an error: that feature uses its stand-in and the page says
 "stand-in". The pit must never be given a partner connector.
 
+Use a Box account made for Sandpit and nothing else. The Box connector gives the Line the
+reach of the whole account, and the Line has a public address. Sandpit reads and writes one
+folder, but the connector does not limit it to that folder. With a separate account there is
+nothing else in it to reach.
+
 ### How the Line controls the other Sprites
 
 The Line runs the `sprite-env` tool that is on every Sprite, under the capability grants the
