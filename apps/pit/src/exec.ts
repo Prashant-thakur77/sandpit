@@ -24,6 +24,8 @@ export interface RunOptions {
   maxBytes?: number;
   /** Extra variables for this one program. */
   extra?: Record<string, string>;
+  /** Hand the program the whole environment. Only for the platform's own tool, which may need names we do not know. */
+  wholeEnv?: boolean;
 }
 
 const PASSED_ON = ['HOME', 'PATH', 'SANDPIT_ROOT', 'LANG', 'TMPDIR'];
@@ -64,7 +66,7 @@ export function run(command: string, args: readonly string[], opts: RunOptions):
     try {
       child = spawn(command, [...args], {
         cwd: opts.cwd,
-        env: childEnv(opts.env, opts.extra),
+        env: opts.wholeEnv ? { ...(Object.fromEntries(Object.entries(opts.env).filter(([, v]) => v !== undefined)) as Record<string, string>), ...(opts.extra ?? {}) } : childEnv(opts.env, opts.extra),
         detached: true,
         stdio: ['ignore', 'pipe', 'pipe'],
       });

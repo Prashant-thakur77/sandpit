@@ -2,6 +2,8 @@
 // A pit with a broken settings file does not start: wrecking the file really takes the pit down.
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { pitRole } from '@sandpit/core';
+import type { PitRole } from '@sandpit/core';
 import { SettingsSchema } from '@sandpit/kit/schema';
 
 export interface PitSettings {
@@ -10,6 +12,8 @@ export interface PitSettings {
   seed: number;
   alias?: string;
   port?: number;
+  /** Whose machine this is. Decides which scripted lists the service will run; a file with no role is the child's. */
+  role?: PitRole;
 }
 
 export class SettingsError extends Error {
@@ -44,9 +48,21 @@ export function readPitSettings(home: string): PitSettings {
   }
   const parsed = SettingsSchema.safeParse(json);
   if (!parsed.success) throw new SettingsError(file, 'does not hold pit settings');
-  const extra = json as { alias?: unknown; port?: unknown };
+  const extra = json as { alias?: unknown; port?: unknown; role?: unknown };
   const out: PitSettings = { version: 1, gameDir: parsed.data.gameDir, seed: parsed.data.seed };
   if (typeof extra.alias === 'string') out.alias = extra.alias;
   if (typeof extra.port === 'number' && Number.isInteger(extra.port)) out.port = extra.port;
+  if (extra.role !== undefined) out.role = pitRole(extra.role);
   return out;
+}
+
+/** The role the settings file gives now, or null when the file cannot be read (a wreck may have broken it). */
+export function readRole(home: string): PitRole | null {
+  try {
+    const json: unknown = JSON.parse(readFileSync(settingsFile(home), 'utf8'));
+    if (typeof json !== 'object' || json === null || Array.isArray(json)) return null;
+    return pitRole((json as { role?: unknown }).role);
+  } catch {
+    return null;
+  }
 }

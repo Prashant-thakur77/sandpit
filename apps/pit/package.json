@@ -18,6 +18,7 @@
     "@hono/node-server": "^1.13.7",
     "@sandpit/connectors": "workspace:*",
     "@sandpit/core": "workspace:*",
+    "@sandpit/drivers": "workspace:*",
     "@sandpit/kit": "workspace:*",
     "hono": "^4.6.14"
   },

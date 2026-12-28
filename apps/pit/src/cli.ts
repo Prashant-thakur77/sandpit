@@ -61,7 +61,7 @@ function runServe(env: Env): Promise<number> {
   if (!Number.isInteger(port) || port < 0 || port > 65535) throw new UsageError('PORT is not a port number');
   // A real Sprite's root is "/" and its service is reached from the Line; anywhere else stays on this machine.
   const hostname = env.PIT_HOST ?? (env.SANDPIT_ROOT === '/' ? '0.0.0.0' : '127.0.0.1');
-  const app = createPit({ home, env, model: modelFromEnv(env), modelId: env.SANDPIT_MODEL_BUILDER || DEFAULT_BUILDER_MODEL });
+  const app = createPit({ home, env, model: modelFromEnv(env), modelId: env.SANDPIT_MODEL_BUILDER || DEFAULT_BUILDER_MODEL, role: settings.role ?? 'child' });
   return new Promise<number>((done) => {
     const server = serve({ fetch: app.fetch, port, hostname }, (info) => {
       process.stdout.write(`pit listening on ${hostname}:${info.port}\n`);

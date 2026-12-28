@@ -84,7 +84,7 @@ export async function golden(opts: GoldenOptions): Promise<GoldenResult> {
 
   const file = settingsFile(home);
   await mkdir(dirname(file), { recursive: true });
-  await writeFile(file, `${JSON.stringify({ version: 1, gameDir: 'game', seed: 1, alias, port }, null, 2)}\n`);
+  await writeFile(file, `${JSON.stringify({ version: 1, gameDir: 'game', seed: 1, alias, port, role: 'child' }, null, 2)}\n`);
 
   log('starting the project history');
   const steps: [string, string[]][] = [

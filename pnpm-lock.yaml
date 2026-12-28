@@ -227,6 +227,9 @@ importers:
       '@sandpit/core':
         specifier: workspace:*
         version: link:../../packages/core
+      '@sandpit/drivers':
+        specifier: workspace:*
+        version: link:../../packages/drivers
       '@sandpit/kit':
         specifier: workspace:*
         version: link:../../packages/kit

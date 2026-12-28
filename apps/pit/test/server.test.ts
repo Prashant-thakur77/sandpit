@@ -6,7 +6,11 @@ import { existsSync, mkdirSync, readFileSync, rmSync, symlinkSync, writeFileSync
 import { createServer } from 'node:net';
 import { join } from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { readPitSettings, settingsFile } from '../src/index.js';
+import { execFileSync } from 'node:child_process';
+import { createNoModel } from '@sandpit/connectors';
+import { setRoleCommand } from '@sandpit/core';
+import type { PitRole } from '@sandpit/core';
+import { createPit, readPitSettings, readRole, settingsFile } from '../src/index.js';
 import { appFor, cleanTemp, copyPit, gameJson, gitOut, makeGolden, pitDir, post, sseEvents, tempDir } from './helpers.js';
 import type { Golden, TestPit } from './helpers.js';
 
@@ -54,7 +58,7 @@ describe('the golden pit', () => {
     expect(existsSync(join(goldenPit.game, 'node_modules', '@sandpit', 'kit', 'package.json'))).toBe(true);
     expect(existsSync(join(goldenPit.prefix, 'bin', 'sandpit'))).toBe(true);
     expect(existsSync(join(goldenPit.game, 'dist', 'index.html'))).toBe(true);
-    expect(readPitSettings(goldenPit.home)).toEqual({ version: 1, gameDir: 'game', seed: 1, alias: 'sample', port: 8080 });
+    expect(readPitSettings(goldenPit.home)).toEqual({ version: 1, gameDir: 'game', seed: 1, alias: 'sample', port: 8080, role: 'child' });
     expect(gitOut(goldenPit, ['log', '--format=%an <%ae> %s'])).toBe('Sandpit <sandpit@localhost> start: cat template');
     expect(gitOut(goldenPit, ['ls-files'])).not.toMatch(/node_modules|dist\//u);
   });
@@ -400,4 +404,129 @@ describe('pit serve', () => {
     expect(await service.exited).toBe(1);
     expect(service.out()).toContain('pit.json is missing');
   }, 30_000);
+});
+
+describe('POST /scripted: one fixed list by id, for a Line that cannot run commands here', () => {
+  const withRole = (role: PitRole): TestPit => {
+    const pit = copyPit(goldenPit);
+    execFileSync('/bin/sh', ['-c', setRoleCommand(role)], { env: pit.env as NodeJS.ProcessEnv });
+    return pit;
+  };
+  const scripted = async (pit: TestPit, body: unknown): Promise<{ status: number; json: { ok: boolean; error?: string; steps?: { code: number; stdout: string; stderr: string }[] } }> => {
+    const res = await post(appFor(pit), '/scripted', body);
+    return { status: res.status, json: (await res.json()) as { ok: boolean; error?: string; steps?: { code: number; stdout: string; stderr: string }[] } };
+  };
+
+  it('refuses every id that is not in the fixed set, and runs nothing', async () => {
+    const pit = withRole('wreck');
+    const before = readFileSync(join(pit.game, 'game.json'), 'utf8');
+    for (const id of ['rm -rf "$HOME/game"', 'wreck:nope', 'wreck:game-file-gone; ls', '', 'LISTING', 12, null]) {
+      expect(await scripted(pit, { id })).toMatchObject({ status: 404, json: { ok: false, error: 'unknown-id' } });
+    }
+    expect((await post(appFor(pit), '/scripted', 'not json')).status).toBe(400);
+    expect(readFileSync(join(pit.game, 'game.json'), 'utf8')).toBe(before);
+  });
+
+  it('refuses every wreck and the git reset on the child\'s own pit, and still shows its files', async () => {
+    const pit = copyPit(goldenPit);
+    expect(readRole(pit.home)).toBe('child');
+    const before = readFileSync(join(pit.game, 'game.json'), 'utf8');
+    expect(await scripted(pit, { id: 'wreck:game-file-broken' })).toMatchObject({ status: 403, json: { ok: false, error: 'role-refuses' } });
+    expect(await scripted(pit, { id: 'wreck:everything' })).toMatchObject({ status: 403 });
+    expect(await scripted(pit, { id: 'twin-recover' })).toMatchObject({ status: 403 });
+    expect(readFileSync(join(pit.game, 'game.json'), 'utf8')).toBe(before);
+    const listing = await scripted(pit, { id: 'listing' });
+    expect(listing.status).toBe(200);
+    expect(listing.json.steps?.[0]?.stdout).toContain('$ ls -la ~/game');
+    expect(listing.json.steps?.[0]?.stdout).toContain('game.json');
+    expect((await scripted(pit, { id: 'look' })).json.steps?.[0]?.stdout).toContain('$ sandpit --version');
+  });
+
+  it('runs a guest wreck on a guest fork, and only the wrecks marked for guests', async () => {
+    const pit = withRole('guest');
+    expect(await scripted(pit, { id: 'wreck:game-file-gone' })).toMatchObject({ status: 403, json: { error: 'role-refuses' } });
+    expect(existsSync(join(pit.game, 'game.json'))).toBe(true);
+    const ran = await scripted(pit, { id: 'wreck:game-file-broken' });
+    expect(ran).toMatchObject({ status: 200, json: { ok: true, steps: [{ code: 0 }] } });
+    expect(readFileSync(join(pit.game, 'game.json'), 'utf8')).toBe('{"version":1,');
+  });
+
+  it('runs every wreck on a wreck fork', async () => {
+    const pit = withRole('wreck');
+    expect((await scripted(pit, { id: 'wreck:game-file-gone' })).status).toBe(200);
+    expect(existsSync(join(pit.game, 'game.json'))).toBe(false);
+  });
+
+  it('keeps the role it started with when a wreck breaks the settings file', async () => {
+    const pit = withRole('guest');
+    const app = appFor(pit);
+    expect((await post(app, '/scripted', { id: 'wreck:settings-gone' })).status).toBe(200);
+    expect(readRole(pit.home)).toBeNull();
+    expect((await post(app, '/scripted', { id: 'wreck:game-file-broken' })).status).toBe(200);
+    // A pit started on a broken file knows no role, so it is the child's and refuses.
+    expect((await post(appFor(pit), '/scripted', { id: 'wreck:game-file-broken' })).status).toBe(403);
+  });
+
+  it('brings a guest back with git to a given commit, and takes only a hex commit id', async () => {
+    const pit = withRole('guest');
+    const head = gitOut(pit, ['rev-parse', 'HEAD']);
+    await scripted(pit, { id: 'wreck:game-file-broken' });
+    expect((await scripted(pit, { id: 'twin-recover', head: 'HEAD; rm -rf ~' })).status).toBe(400);
+    const back = await scripted(pit, { id: 'twin-recover', head });
+    expect(back.json.steps?.map((s) => s.code)).toEqual([0, 0]);
+    expect(gameJson(pit).name).toBeTruthy();
+  }, 90_000);
+
+  it('builds and commits for a dot, with a subject that cannot carry a command', async () => {
+    const pit = copyPit(goldenPit);
+    expect((await scripted(pit, { id: 'build-commit' })).status).toBe(400);
+    const made = await scripted(pit, { id: 'build-commit', dotId: 4, sentence: 'level "$(touch ~/x)" up' });
+    expect(made.json.steps?.[0]?.code).toBe(0);
+    expect(gitOut(pit, ['log', '-1', '--format=%s'])).toBe('dot 4: level    touch   x   up');
+    expect(existsSync(join(pit.home, 'x'))).toBe(false);
+  }, 90_000);
+});
+
+describe('POST /checkpoint and GET /checkpoints: this Sprite asks the platform tool about itself', () => {
+  const pitWith = (answer: (argv: string[]) => { code: number; stdout: string; stderr: string }) => {
+    const ran: string[][] = [];
+    const app = createPit({
+      home: goldenPit.home, env: goldenPit.env, model: createNoModel(), modelId: 'test-model', bootId: () => 'boot-1', log: () => {},
+      runTool: async (argv) => { ran.push(argv); return answer(argv); },
+    });
+    return { app, ran };
+  };
+
+  it('runs the self-checkpoint form from the command data, with the id and the comment as single words', async () => {
+    const { app, ran } = pitWith(() => ({ code: 0, stdout: '', stderr: '' }));
+    const res = await post(app, '/checkpoint', { id: 'd7', comment: 'make the sky pink; rm -rf /' });
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual({ ok: true, id: 'd7' });
+    expect(ran).toEqual([['sprite-env', 'checkpoints', 'create', '--id', 'd7', '--comment', 'make the sky pink; rm -rf /']]);
+  });
+
+  it('says which id the tool saved under when the tool says', async () => {
+    const { app } = pitWith(() => ({ code: 0, stdout: '{"id":"v3"}', stderr: '' }));
+    expect(await (await post(app, '/checkpoint', { id: 'd7' })).json()).toEqual({ ok: true, id: 'v3' });
+  });
+
+  it('refuses a bad id without running anything, and reports a failed tool', async () => {
+    const { app, ran } = pitWith(() => ({ code: 1, stdout: '', stderr: 'error: 409 conflict\nmore' }));
+    for (const id of ['', '../x', '--force', 'a b', 5, undefined]) expect((await post(app, '/checkpoint', { id })).status).toBe(400);
+    expect(ran).toEqual([]);
+    const res = await post(app, '/checkpoint', { id: 'd7' });
+    expect(res.status).toBe(502);
+    expect(await res.json()).toEqual({ ok: false, error: 'checkpoint-failed', code: 1, detail: 'error: 409 conflict' });
+  });
+
+  it('lists its own checkpoints, as JSON or as text', async () => {
+    const asJson = pitWith(() => ({ code: 0, stdout: '[{"id":"golden","comment":"the golden pit"},{"id":"d2"}]', stderr: '' }));
+    const res = await asJson.app.request('/checkpoints');
+    expect(await res.json()).toEqual({ ok: true, checkpoints: [{ id: 'golden', comment: 'the golden pit', createdAt: '' }, { id: 'd2', createdAt: '' }] });
+    expect(asJson.ran).toEqual([['sprite-env', 'checkpoints', 'list']]);
+    const asText = pitWith(() => ({ code: 0, stdout: 'ID\ngolden\nd2\n', stderr: '' }));
+    expect(((await (await asText.app.request('/checkpoints')).json()) as { checkpoints: { id: string }[] }).checkpoints.map((c) => c.id)).toEqual(['golden', 'd2']);
+    const down = pitWith(() => ({ code: 127, stdout: '', stderr: 'sprite-env was not found' }));
+    expect((await down.app.request('/checkpoints')).status).toBe(502);
+  });
 });
