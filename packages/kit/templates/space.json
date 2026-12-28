@@ -1,0 +1,21 @@
+{
+  "version": 1,
+  "name": "Space Game",
+  "world": { "width": 800, "height": 450, "sky": "night", "ground": "grey", "gravity": 500 },
+  "hero": { "name": "Robo", "shape": "robot", "color": "silver", "size": 48, "speed": 240, "jump": 420, "lives": 3, "x": 40, "y": 362 },
+  "things": [
+    { "id": "p1", "kind": "platform", "shape": "box", "color": "grey", "x": 180, "y": 300, "w": 120, "h": 20 },
+    { "id": "p2", "kind": "platform", "shape": "box", "color": "grey", "x": 460, "y": 220, "w": 120, "h": 20 },
+    { "id": "c1", "kind": "coin", "shape": "star", "color": "yellow", "x": 228, "y": 264, "w": 24, "h": 24, "points": 1 },
+    { "id": "c2", "kind": "coin", "shape": "star", "color": "yellow", "x": 508, "y": 184, "w": 24, "h": 24, "points": 1 },
+    { "id": "b1", "kind": "enemy", "name": "Alien", "shape": "blob", "color": "green", "x": 340, "y": 378, "w": 32, "h": 32,
+      "move": { "dx": 1, "dy": 0, "range": 200, "speed": 90 } },
+    { "id": "b2", "kind": "enemy", "name": "Alien Two", "shape": "blob", "color": "lime", "x": 660, "y": 150, "w": 32, "h": 32,
+      "move": { "dx": 0, "dy": 1, "range": 200, "speed": 80 } },
+    { "id": "d1", "kind": "decor", "shape": "star", "color": "white", "x": 100, "y": 50, "w": 16, "h": 16 },
+    { "id": "d2", "kind": "decor", "shape": "star", "color": "white", "x": 400, "y": 90, "w": 16, "h": 16 },
+    { "id": "d3", "kind": "decor", "shape": "ball", "color": "purple", "x": 690, "y": 40, "w": 56, "h": 56 }
+  ],
+  "rules": { "win": "survive", "seconds": 30, "touchEnemy": "lose-life" },
+  "text": { "title": "Space Game", "win": "You made it!", "lose": "Try again!" }
+}

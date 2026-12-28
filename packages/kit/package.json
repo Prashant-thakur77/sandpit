@@ -1,7 +1,49 @@
 {
   "name": "@sandpit/kit",
   "version": "0.1.0",
+  "description": "Game kit for Sandpit: settings schema, simulation, play-test, browser runtime and the sandpit command.",
   "license": "MIT",
   "type": "module",
-  "dependencies": { "esbuild": "^0.24.2", "zod": "^3.24.1" }
+  "exports": {
+    ".": "./src/index.ts",
+    "./schema": "./src/schema.ts",
+    "./runtime": "./src/runtime.ts",
+    "./package.json": "./package.json"
+  },
+  "bin": {
+    "sandpit": "./dist/cli.js"
+  },
+  "files": [
+    "dist",
+    "templates"
+  ],
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "typecheck": "tsc -p tsconfig.typecheck.json",
+    "prepack": "pnpm run build"
+  },
+  "publishConfig": {
+    "exports": {
+      ".": {
+        "types": "./dist/index.d.ts",
+        "default": "./dist/index.js"
+      },
+      "./schema": {
+        "types": "./dist/schema.d.ts",
+        "default": "./dist/schema.js"
+      },
+      "./runtime": {
+        "types": "./dist/runtime.d.ts",
+        "default": "./dist/runtime.js"
+      },
+      "./package.json": "./package.json"
+    }
+  },
+  "dependencies": {
+    "esbuild": "^0.24.2",
+    "zod": "^3.24.1"
+  }
 }

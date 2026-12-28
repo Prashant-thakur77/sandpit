@@ -1,0 +1,20 @@
+{
+  "version": 1,
+  "name": "Cat Game",
+  "world": { "width": 800, "height": 450, "sky": "sky", "ground": "sand", "gravity": 1400 },
+  "hero": { "name": "Cat", "shape": "cat", "color": "orange", "size": 48, "speed": 220, "jump": 520, "lives": 3, "x": 40, "y": 362 },
+  "things": [
+    { "id": "p1", "kind": "platform", "shape": "box", "color": "brown", "x": 200, "y": 330, "w": 120, "h": 20 },
+    { "id": "p2", "kind": "platform", "shape": "box", "color": "brown", "x": 400, "y": 270, "w": 120, "h": 20 },
+    { "id": "c1", "kind": "coin", "shape": "coin", "color": "gold", "x": 250, "y": 294, "w": 24, "h": 24, "points": 1 },
+    { "id": "c2", "kind": "coin", "shape": "coin", "color": "gold", "x": 448, "y": 234, "w": 24, "h": 24, "points": 1 },
+    { "id": "c3", "kind": "coin", "shape": "coin", "color": "gold", "x": 600, "y": 374, "w": 24, "h": 24, "points": 1 },
+    { "id": "b1", "kind": "enemy", "name": "Blob", "shape": "blob", "color": "green", "x": 520, "y": 378, "w": 32, "h": 32,
+      "move": { "dx": 1, "dy": 0, "range": 120, "speed": 60 } },
+    { "id": "f1", "kind": "flag", "shape": "flag", "color": "red", "x": 744, "y": 346, "w": 32, "h": 64 },
+    { "id": "d1", "kind": "decor", "shape": "tree", "color": "green", "x": 90, "y": 330, "w": 48, "h": 80 },
+    { "id": "d2", "kind": "decor", "shape": "cloud", "color": "white", "x": 560, "y": 60, "w": 96, "h": 40 }
+  ],
+  "rules": { "win": "reach-flag", "touchEnemy": "lose-life" },
+  "text": { "title": "Cat Game", "win": "You win!", "lose": "Try again!" }
+}
