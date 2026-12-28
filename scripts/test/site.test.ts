@@ -158,13 +158,14 @@ describe('the static copy', () => {
     expect(existsSync(join(dir, 'data'))).toBe(false);
   });
 
-  it('marks its index.html as the static copy and loads files by relative address', () => {
+  it('marks its index.html as the static copy and loads its files from the root of the site', () => {
     const html = read('index.html');
     expect(html).toContain('window.__SANDPIT_STATIC__=');
     expect(html).toContain('src="./app.js"');
     // The base tag makes ./app.js mean /app.js on any address, so a deep unknown address still loads.
     expect(html).toContain('<base href="/">');
-    expect(html).not.toMatch(/(?:src|href)="\/[^/]/u);
+    expect(html).toContain('href="./app.css"');
+    expect(html.replace('<base href="/">', '')).not.toMatch(/(?:src|href)="\/[^/]/u);
     expect(html).toContain(REPOSITORY);
   });
 
