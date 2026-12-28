@@ -149,3 +149,26 @@ describe('a Line started without SANDPIT_RECORD', () => {
     }
   });
 });
+
+describe('the recording the replay page plays', () => {
+  it('is served by the Line as the files in site/replay, and nothing else from that folder', async () => {
+    const plain = await makeLine('record-site', { pit: false, needMb: 20 });
+    try {
+      const dir = join(plain.world.repoDir, 'site', 'replay');
+      const res = await get(plain.app, '/replay/session.json');
+      expect(res.status).toBe(200);
+      expect(await res.text()).toBe(readFileSync(join(dir, 'session.json'), 'utf8'));
+      const game = readdirSync(dir).find((name) => /^dot-\d+\.html$/u.test(name)) as string;
+      const page = await get(plain.app, `/replay/${game}`);
+      expect(page.status).toBe(200);
+      expect(page.headers.get('content-type')).toContain('text/html');
+      expect(page.headers.get('content-security-policy')).toContain('sandbox allow-scripts');
+      expect((await get(plain.app, '/replay/dot-999999.html')).status).toBe(404);
+      expect((await get(plain.app, '/replay/..%2F..%2Fpackage.json')).status).toBe(404);
+      // The page itself is still the app shell.
+      expect((await get(plain.app, '/replay')).headers.get('content-type')).toContain('text/html');
+    } finally {
+      await plain.close();
+    }
+  });
+});

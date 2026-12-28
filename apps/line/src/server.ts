@@ -335,6 +335,21 @@ export function createApp(world: World): Hono {
     if (!existsSync(file)) return c.json({ error: 'not-found' }, 404);
     return new Response(await readFile(file), { status: 200, headers: { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' } });
   });
+  // The recording the replay page plays: the files `pnpm record` wrote into site/replay, served as files.
+  // A Line that has recorded a visit of its own and has no such folder serves that recording, with no games.
+  const replayDir = join(world.repoDir, 'site', 'replay');
+  app.get('/replay/session.json', async (c) => {
+    const file = [join(replayDir, 'session.json'), join(world.dataDir, 'replay.json')].find((f) => existsSync(f));
+    if (!file) return c.json({ error: 'not-found' }, 404);
+    return new Response(await readFile(file), { status: 200, headers: { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' } });
+  });
+  app.get('/replay/:file', async (c) => {
+    const name = c.req.param('file');
+    const file = join(replayDir, name);
+    if (!/^dot-\d+\.html$/u.test(name) || !existsSync(file)) return c.json({ error: 'not-found' }, 404);
+    // A packed game is shown in a frame that may run its own script and reach nothing else.
+    return new Response(await readFile(file), { status: 200, headers: { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store', 'x-content-type-options': 'nosniff', 'content-security-policy': "sandbox allow-scripts; default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; media-src data:" } });
+  });
   app.get('/app.js', async (c) => {
     const file = join(webDir, 'dist', 'app.js');
     if (!existsSync(file)) return c.json({ error: 'not-built', hint: 'pnpm --filter @sandpit/line build' }, 503);
