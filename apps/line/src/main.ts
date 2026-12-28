@@ -1,0 +1,45 @@
+// Starts the Line: the world from the environment, one local pit, the HTTP server.
+import { serve } from '@hono/node-server';
+import { resetIdle } from './guest.js';
+import { createApp } from './server.js';
+import { createWorld } from './world.js';
+import type { Env, World, WorldOptions } from './world.js';
+
+export interface RunningLine {
+  world: World;
+  port: number;
+  url: string;
+  close(): Promise<void>;
+}
+
+/** Makes the world, makes sure the child's pit is there, and listens. Port 0 picks a free port. */
+export async function startLine(env: Env, options: Omit<WorldOptions, 'env'> & { port?: number; pit?: boolean } = {}): Promise<RunningLine> {
+  const world = createWorld({ ...options, env });
+  if (options.pit !== false) await world.ensurePit(world.pitName());
+  // Visits left open by an earlier run are ended; their forks go back to `ready`.
+  await resetIdle(world, -1).catch(() => 0);
+  const app = createApp(world);
+  const wanted = options.port ?? world.port;
+  const { server, port } = await new Promise<{ server: ReturnType<typeof serve>; port: number }>((done, fail) => {
+    const s = serve({ fetch: app.fetch, port: wanted, hostname: env.SANDPIT_HOST || '127.0.0.1' }, (info) => done({ server: s, port: info.port }));
+    s.on('error', fail);
+  });
+  const timer = setInterval(() => { void resetIdle(world).catch(() => 0); }, 60_000);
+  timer.unref();
+  return {
+    world, port, url: `http://localhost:${port}`,
+    async close() {
+      clearInterval(timer);
+      await new Promise<void>((done) => { server.close(() => done()); setTimeout(done, 1500).unref(); });
+      await world.close();
+    },
+  };
+}
+
+if (process.argv[1] && import.meta.url === new URL(`file://${process.argv[1]}`).href) {
+  const line = await startLine(process.env);
+  process.stdout.write(`the Line is at ${line.url} (${line.world.where})\n`);
+  const stop = (): void => { void line.close().then(() => process.exit(0)); };
+  process.once('SIGINT', stop);
+  process.once('SIGTERM', stop);
+}

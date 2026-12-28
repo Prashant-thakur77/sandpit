@@ -1,0 +1,367 @@
+// Guests: a visitor gets a guest fork with the sample line, may wreck it, and pulls the line back.
+// The git twin is the same game on a second fork whose one way back is git.
+// Source: hackathon/specs/guest.md. Guests never reach the child's Sprite or Notebook.
+import { randomBytes } from 'node:crypto';
+import { appendFile, mkdir, readFile } from 'node:fs/promises';
+import { join } from 'node:path';
+import { aboutSeconds, budgetLeft, guestMay, line, liveState, rulePath } from '@sandpit/core';
+import type { Game, PlaytestVerdict, VisitorLeft } from '@sandpit/core';
+import { validateGame } from '@sandpit/kit/schema';
+import { changeLocked } from './change.js';
+import type { GameRow, VisitorRow } from './db.js';
+import { buildAndCommit } from './moves.js';
+import { currentDot, lineDots, pitState, playtest, resolveScope, setupScope } from './scope.js';
+import type { Scope } from './scope.js';
+import type { World } from './world.js';
+
+export const GUEST_FORKS = ['guest-1', 'guest-2'] as const;
+export const TWIN = 'guest-git';
+
+/** The sample line: the 12 sentences of guest.md 2.1, every one handled by the rule path. */
+export const SAMPLE_SENTENCES: readonly string[] = [
+  'make the sky pink',
+  'make the cat jump higher',
+  'add three coins',
+  'make the ground green',
+  'make the cat purple',
+  'make the cat faster',
+  'add a dog that walks',
+  'make the cat bigger',
+  'make the sky dark blue',
+  'add a flag at the end',
+  'make the cat green',
+  'call the game Cat Dash',
+];
+
+export class GuestError extends Error {
+  status: number;
+  code: string;
+  childText: string;
+  constructor(status: number, code: string, childText: string) {
+    super(code);
+    this.name = 'GuestError';
+    this.status = status;
+    this.code = code;
+    this.childText = childText;
+  }
+}
+
+interface Ready { tipDot: number; gameId: number }
+interface TwinState { visitorId: string; head: string | null; at: string }
+
+/** The same look every time, so the listings can be read side by side. */
+export const LOOK = [
+  `echo '$ ls -la ~/game'; ls -la "$HOME/game" 2>&1 | head -12`,
+  `echo '$ ls ~/game/node_modules'; ls "$HOME/game/node_modules" 2>&1 | head -5`,
+  `echo '$ sandpit --version'; sandpit --version 2>&1 | head -2`,
+  `echo '$ head -c 60 ~/.config/sandpit/pit.json'; head -c 60 "$HOME/.config/sandpit/pit.json" 2>&1 | tr -c '[:print:]\\n' '?'; echo`,
+  `echo '$ ls -la ~/junk.bin'; ls -la "$HOME/junk.bin" 2>&1`,
+].join('\n');
+
+/** The terminal pane: the game folder, the global bin folder and the settings folder. */
+export const LISTING = [
+  `echo '$ ls -la ~/game'; ls -la "$HOME/game" 2>&1 | head -14`,
+  `echo '$ ls -la $SANDPIT_ROOT/global/bin'; ls -la "$SANDPIT_ROOT/global/bin" 2>&1 | head -8`,
+  `echo '$ ls -la ~/.config/sandpit'; ls -la "$HOME/.config/sandpit" 2>&1 | head -8`,
+].join('\n');
+
+/** Runs a fixed look command on a machine and returns what a terminal would show, at most 2000 characters. */
+export async function look(world: World, sprite: string, command: string = LOOK): Promise<string> {
+  try {
+    const ran = await world.driver.exec(sprite, command, { timeoutMs: 15_000 });
+    let text = `${ran.stdout}${ran.stderr}`.replace(/\u001b\[[0-9;]*[A-Za-z]/gu, '');
+    // The stand-in's machines are folders on this laptop; the listing shows paths as the machine sees them.
+    const root = join(world.dataDir, 'sprites', sprite, 'root');
+    text = text.split(`${root}/home`).join('~').split(root).join('');
+    return text.slice(0, 2000);
+  } catch {
+    return 'this computer did not answer';
+  }
+}
+
+interface ScriptedWreck { id: string; name: string; commands: string[]; guest: boolean }
+
+/** The scripted wrecks, read from bench/wrecks/scripted.json each time. Nothing a visitor types is ever run. */
+export async function scriptedWrecks(world: World): Promise<ScriptedWreck[]> {
+  const text = await readFile(join(world.repoDir, 'bench', 'wrecks', 'scripted.json'), 'utf8');
+  return JSON.parse(text) as ScriptedWreck[];
+}
+
+export interface WreckSteps { id: string; steps: { id: string; code: number }[] }
+
+/** Runs one scripted wreck on a machine through the driver. */
+export async function runWreck(world: World, sprite: string, wreck: ScriptedWreck): Promise<{ id: string; code: number }[]> {
+  const steps: { id: string; code: number }[] = [];
+  for (const [i, command] of wreck.commands.entries()) {
+    const ran = await world.driver.exec(sprite, command, { timeoutMs: 30_000, env: world.driver.kind === 'local' ? { SANDPIT_JUNK_MB: '5' } : {} });
+    steps.push({ id: wreck.commands.length === 1 ? wreck.id : `${wreck.id}-${i + 1}`, code: ran.code });
+  }
+  world.db.kvSet(`wrecked:${sprite}`, '1');
+  return steps;
+}
+
+function left(world: World, visitor: VisitorRow): VisitorLeft {
+  return budgetLeft(visitor, world.now());
+}
+
+/** Makes a guest fork from the golden checkpoint and replays the sample line on it, then saves `ready`. */
+async function ensureFork(world: World, name: string): Promise<Ready> {
+  const key = `ready:${name}`;
+  const known = world.db.kvJson<Ready>(key);
+  if (known && (await world.driver.get(name))) {
+    await world.driver.start(name);
+    return known;
+  }
+  const pit = await world.ensurePit(world.pitName());
+  if (await world.driver.get(name)) await world.driver.destroy(name);
+  await world.driver.fork(pit.sprite, 'golden', name);
+  await world.driver.start(name);
+  const game = world.db.insertGame({ alias: name, name: `Sample game ${name}`, sprite: name, createdAt: world.now() });
+  await world.startDot(game);
+  const s = setupScope(world.db.game(game.id) as GameRow);
+  for (const sentence of SAMPLE_SENTENCES) {
+    const made = await changeLocked(world, s, sentence, null, () => {});
+    if (!made.dot || !made.dot.works) throw new Error(`the sample line could not be made on ${name}: "${sentence}"`);
+  }
+  await world.idle();
+  await world.checkpoint(name, 'ready', 'the sample line');
+  const tip = currentDot(world, s);
+  const ready: Ready = { tipDot: tip?.id ?? 0, gameId: game.id };
+  world.db.kvSet(key, JSON.stringify(ready));
+  world.db.kvDel(`wrecked:${name}`);
+  return ready;
+}
+
+/** The git twin: the same sample line as commits in its own project history, and one `ready` checkpoint. */
+async function ensureTwin(world: World): Promise<void> {
+  if (world.db.kvGet(`ready:${TWIN}`) !== null && (await world.driver.get(TWIN))) {
+    await world.driver.start(TWIN);
+    return;
+  }
+  const pit = await world.ensurePit(world.pitName());
+  if (await world.driver.get(TWIN)) await world.driver.destroy(TWIN);
+  await world.driver.fork(pit.sprite, 'golden', TWIN);
+  await world.driver.start(TWIN);
+  for (const [i, sentence] of SAMPLE_SENTENCES.entries()) {
+    const state = await world.pit.state(TWIN);
+    const rule = rulePath(sentence, state.game as Game);
+    if (!rule || rule.note !== undefined) throw new Error(`the sample line could not be made on the twin: "${sentence}"`);
+    const applied = await world.pit.apply(TWIN, rule.patch, sentence, i + 1);
+    if (!applied.ok) throw new Error(`the sample line could not be made on the twin: "${sentence}"`);
+  }
+  await world.checkpoint(TWIN, 'ready', 'the sample line');
+  world.db.kvSet(`ready:${TWIN}`, '1');
+}
+
+export interface TryStart {
+  visitorId: string;
+  fork: string;
+  live: boolean;
+  state: 'live' | 'recording' | 'stand-in';
+  queue?: { place: number; aboutSeconds: number };
+  left?: VisitorLeft;
+}
+
+let setup: Promise<unknown> = Promise.resolve();
+/** Fork setup is one at a time, so two visitors arriving together do not make the same machine twice. */
+function oneAtATime<T>(work: () => Promise<T>): Promise<T> {
+  const next = setup.then(work, work);
+  setup = next.catch(() => undefined);
+  return next;
+}
+
+/** `POST /api/try/start`: gives the visitor a guest fork, or a place in the queue. */
+export async function tryStart(world: World, visitorId?: string): Promise<TryStart> {
+  const { db } = world;
+  const state = liveState({ driver: world.driver.kind, maxSprites: world.maxSprites, forkAnswers: true, guestUsdToday: 0, visitsLastHour: 0, queueLength: 0 });
+  const base = { live: state === 'live', state };
+  const again = visitorId ? db.visitor(visitorId) : null;
+  if (again && again.endedAt === null && again.fork !== '') {
+    db.setVisitor(again.id, { lastSeenAt: world.now() });
+    return { visitorId: again.id, fork: again.fork, ...base, left: left(world, again) };
+  }
+  return oneAtATime(async () => {
+    const open = db.openVisitors();
+    const taken = new Set(open.map((v) => v.fork));
+    const fork = GUEST_FORKS.find((name) => !taken.has(name));
+    const id = again && again.endedAt === null ? again.id : randomBytes(16).toString('hex');
+    if (!fork) {
+      if (!again) db.insertVisitor({ id, fork: '', at: world.now() });
+      const waiting = open.filter((v) => v.fork === '').map((v) => v.id);
+      const place = (waiting.includes(id) ? waiting.indexOf(id) : waiting.length) + 1;
+      return { visitorId: id, fork: '', ...base, queue: { place, aboutSeconds: aboutSeconds(place, open.filter((v) => v.fork !== ''), world.now()) } };
+    }
+    const ready = await ensureFork(world, fork);
+    await ensureTwin(world);
+    const at = world.now();
+    if (again) db.raw.prepare('UPDATE visitors SET fork = ?, started_at = ?, last_seen_at = ? WHERE id = ?').run(fork, at, at, id);
+    else db.insertVisitor({ id, fork, at });
+    const sample = db.game(ready.gameId) as GameRow;
+    const game = db.insertGame({ alias: fork, name: sample.name, sprite: fork, createdAt: at });
+    db.setGame(game.id, { currentDot: ready.tipDot });
+    db.kvSet(`visit:${id}`, JSON.stringify({ gameId: game.id, sampleGameId: sample.id }));
+    db.kvSet(`at:${fork}`, String(ready.tipDot));
+    return { visitorId: id, fork, ...base, left: left(world, db.visitor(id) as VisitorRow) };
+  });
+}
+
+function twinHeldBy(world: World, visitorId: string): TwinState | null {
+  const held = world.db.kvJson<TwinState>('lock.twin');
+  if (!held) return null;
+  if (Date.now() - Date.parse(held.at) > 180_000 && held.visitorId !== visitorId) return null;
+  return held;
+}
+
+export interface WreckResult {
+  wreck: string;
+  steps: { id: string; code: number }[];
+  terminal: { mine: { before: string; after: string }; twin: { before: string; after: string } | null };
+  verdict: { mine: PlaytestVerdict; twin: PlaytestVerdict | null };
+  twinBusy: boolean;
+  left: VisitorLeft;
+  where: string;
+}
+
+async function evidence(world: World, row: Record<string, unknown>): Promise<void> {
+  const dir = join(world.dataDir, 'evidence');
+  await mkdir(dir, { recursive: true });
+  await appendFile(join(dir, 'wrecks-guest.jsonl'), `${JSON.stringify({ ran_at: world.now(), where: world.driver.kind === 'local' ? 'laptop stand-in' : 'guest fork', driver: world.driver.kind, origin: 'guest', ...row })}\n`);
+}
+
+/** `POST /api/wreck`: one scripted wreck on the visitor's fork and on the git twin. */
+export async function wreck(world: World, s: Scope, wreckId: string): Promise<WreckResult> {
+  const { db } = world;
+  if (!s.visitor) throw new GuestError(403, 'not-yours', line('guest-not-allowed'));
+  const visitor = db.visitor(s.visitor.id) as VisitorRow;
+  const may = guestMay('wreck', visitor, world.now());
+  if (!may.ok) throw new GuestError(429, 'budget', may.childText);
+  const chosen = (await scriptedWrecks(world)).find((w) => w.id === wreckId && w.guest);
+  if (!chosen) throw new GuestError(400, 'no-such-wreck', line('guest-not-allowed'));
+  const release = await world.lock(s.scope, 'wreck');
+  if (!release) throw new GuestError(409, 'busy', 'I am still working on the last one. One moment.');
+  try {
+    const fork = s.sprite;
+    // The twin serves one visitor at a time.
+    const held = twinHeldBy(world, visitor.id);
+    const twin = held === null || held.visitorId === visitor.id;
+    let head: string | null = null;
+    if (twin) {
+      await ensureTwin(world);
+      if (db.kvGet(`wrecked:${TWIN}`) === '1' || held !== null) {
+        await world.driver.restore(TWIN, 'ready');
+        await world.pit.waitHealthy(TWIN, { timeoutMs: 30_000 });
+        db.kvDel(`wrecked:${TWIN}`);
+      }
+      // Bring the twin level with the visitor's game, as one more commit.
+      const mine = await pitState(world, fork);
+      if (mine && validateGame(mine.game).ok) {
+        for (const path of ['game.json', ...(mine.hasRules ? ['rules.js'] : []), ...mine.files.map((f) => f.path).filter((p) => p.startsWith('drawings/'))]) {
+          const bytes = await world.pit.getFile(fork, path);
+          if (bytes) await world.pit.putFile(TWIN, path, bytes);
+        }
+        await buildAndCommit(world, TWIN, 0, 'level with the visitor');
+      }
+      head = (await pitState(world, TWIN))?.head ?? null;
+      db.kvSet('lock.twin', JSON.stringify({ visitorId: visitor.id, head, at: world.now() } satisfies TwinState));
+    }
+    const before = { mine: await look(world, fork), twin: twin ? await look(world, TWIN) : null };
+    const steps = await runWreck(world, fork, chosen);
+    if (twin) await runWreck(world, TWIN, chosen);
+    const after = { mine: await look(world, fork), twin: twin ? await look(world, TWIN) : null };
+    const verdict = { mine: await playtest(world, fork), twin: twin ? await playtest(world, TWIN) : null };
+    db.setVisitor(visitor.id, { wrecks: visitor.wrecks + 1, lastSeenAt: world.now() });
+    await evidence(world, { wreck_id: chosen.id, kind: 'scripted', arm: 'slider', broke: !verdict.mine.works, recovered: null, verdict_reason: verdict.mine.reason });
+    if (verdict.twin) await evidence(world, { wreck_id: chosen.id, kind: 'scripted', arm: 'git', broke: !verdict.twin.works, recovered: null, verdict_reason: verdict.twin.reason });
+    return {
+      wreck: chosen.id,
+      steps,
+      terminal: { mine: { before: before.mine, after: after.mine }, twin: twin ? { before: before.twin ?? '', after: after.twin ?? '' } : null },
+      verdict,
+      twinBusy: !twin,
+      left: left(world, db.visitor(visitor.id) as VisitorRow),
+      where: world.where,
+    };
+  } finally {
+    release();
+  }
+}
+
+export interface TwinRecovery { commands: string; output: string; verdict: PlaytestVerdict; terminal: string; childText: string }
+
+/** `POST /api/twin/recover`: the twin's one way back is git. Then one build, then the play-test. */
+export async function twinRecover(world: World, s: Scope): Promise<TwinRecovery> {
+  if (!s.visitor) throw new GuestError(403, 'not-yours', line('guest-not-allowed'));
+  const held = twinHeldBy(world, s.visitor.id);
+  if (!held || held.visitorId !== s.visitor.id) throw new GuestError(409, 'twin-busy', 'The twin is busy with another visitor.');
+  const head = held.head && /^[0-9a-f]{7,64}$/u.test(held.head) ? held.head : 'HEAD';
+  const commands = `git reset --hard ${head.slice(0, 12)} && git clean -fd`;
+  const ran = await world.driver.exec(TWIN, `cd "$HOME/game" && git reset --hard ${head} && git clean -fd`, { timeoutMs: 30_000 });
+  await world.driver.exec(TWIN, 'cd "$HOME/game" && sandpit build', { timeoutMs: 60_000 });
+  const verdict = await playtest(world, TWIN);
+  const root = join(world.dataDir, 'sprites', TWIN, 'root');
+  const output = `${ran.stdout}${ran.stderr}`.split(`${root}/home`).join('~').split(root).join('').trim().slice(0, 1000);
+  await evidence(world, { wreck_id: 'recovery', kind: 'scripted', arm: 'git', broke: true, recovered: verdict.works, verdict_reason: verdict.reason });
+  return {
+    commands, output, verdict, terminal: await look(world, TWIN),
+    childText: verdict.works ? 'Git fixed this one too.' : 'Git could not bring this back.',
+  };
+}
+
+/** Ends a visit: the fork goes back to `ready`, the visit's dots are blanked, and its memory is removed. */
+export async function reset(world: World, visitorId: string): Promise<boolean> {
+  const { db } = world;
+  const visitor = db.visitor(visitorId);
+  if (!visitor || visitor.endedAt !== null) return false;
+  const s = resolveScope(world, visitorId);
+  if (!s) {
+    db.setVisitor(visitorId, { endedAt: world.now(), live: false });
+    return true;
+  }
+  const release = await world.lock(s.scope, 'reset', 120_000);
+  try {
+    const t0 = Date.now();
+    const ready = db.kvJson<Ready>(`ready:${visitor.fork}`);
+    const bootBefore = await world.driver.bootId(visitor.fork);
+    const hash = db.notebookHash();
+    await world.driver.restore(visitor.fork, 'ready');
+    await world.pit.waitHealthy(visitor.fork, { timeoutMs: 30_000 });
+    db.kvDel(`wrecked:${visitor.fork}`);
+    await playtest(world, visitor.fork);
+    if (db.kvJson<TwinState>('lock.twin')?.visitorId === visitorId) {
+      await world.driver.restore(TWIN, 'ready');
+      await world.pit.waitHealthy(TWIN, { timeoutMs: 30_000 });
+      db.kvDel(`wrecked:${TWIN}`);
+      db.kvDel('lock.twin');
+    }
+    const mine = lineDots(world, s).filter((d) => d.gameId === s.game.id);
+    for (const dot of mine) {
+      db.setDot(dot.id, { sentence: '', heardRaw: null, summary: '', caption: '', steps: [] });
+      await world.connectors.memory.remove(s.namespace, `${s.namespace}-${dot.id}`).catch(() => undefined);
+      // The visit's saves are let go, so `ready` stays inside the newest 100.
+      await world.deleteCheckpoint(visitor.fork, dot.checkpointId).catch(() => false);
+      await world.deleteCheckpoint(visitor.fork, `pre${dot.id}`).catch(() => false);
+    }
+    db.insertMove({
+      gameId: s.game.id, at: world.now(), fromDot: currentDot(world, s)?.id ?? null, toDot: ready?.tipDot ?? 0, how: 'guest-reset', ms: Date.now() - t0,
+      bootBefore, bootAfter: await world.driver.bootId(visitor.fork), aheadSprite: null, checkpointId: 'ready', notebookBefore: hash, notebookAfter: db.notebookHash(), kept: [], whereRan: world.where,
+    });
+    db.setVisitor(visitorId, { endedAt: world.now(), live: false });
+    if (ready) db.kvSet(`at:${visitor.fork}`, String(ready.tipDot));
+    return true;
+  } finally {
+    release?.();
+  }
+}
+
+/** Ends every visit that ran out of time or went quiet for 10 minutes. */
+export async function resetIdle(world: World, idleMs = 600_000): Promise<number> {
+  let ended = 0;
+  for (const v of world.db.openVisitors()) {
+    const quiet = Date.now() - Date.parse(v.lastSeenAt) > idleMs;
+    const over = v.fork !== '' && budgetLeft(v, world.now()).seconds === 0;
+    if (quiet || over) {
+      if (await reset(world, v.id).catch(() => false)) ended += 1;
+    }
+  }
+  return ended;
+}

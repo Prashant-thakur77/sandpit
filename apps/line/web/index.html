@@ -1,0 +1,64 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Sandpit</title>
+<style>
+  body { font-family: system-ui, sans-serif; margin: 16px; color: #222; background: #fbf7ef; }
+  h1 { font-size: 20px; margin: 0 0 8px; }
+  h2 { font-size: 15px; margin: 14px 0 6px; }
+  .cols { display: flex; gap: 16px; flex-wrap: wrap; }
+  .col { flex: 1 1 420px; min-width: 320px; }
+  iframe { width: 100%; aspect-ratio: 16 / 9; border: 2px solid #999; background: #ddd; }
+  #say { display: flex; gap: 8px; margin: 8px 0; }
+  #text { flex: 1; font-size: 16px; padding: 8px; }
+  button { font-size: 15px; padding: 8px 12px; cursor: pointer; }
+  button:disabled { opacity: 0.5; cursor: default; }
+  #wreck { background: #c92a2a; color: #fff; border: 0; font-weight: 600; }
+  #line { display: flex; align-items: center; gap: 12px; padding: 14px 8px; background: #e9d8a6; overflow-x: auto; min-height: 30px; }
+  .dot { width: 16px; height: 16px; min-width: 16px; padding: 0; border-radius: 50%; border: 2px solid transparent; }
+  .dot.broken { background: transparent !important; border-style: solid; }
+  .dot.files { border-radius: 2px; }
+  .dot.ahead { opacity: 0.6; }
+  .dot.current { outline: 3px solid #222; outline-offset: 3px; }
+  #heard, #status { min-height: 20px; margin: 4px 0; }
+  #steps { margin: 4px 0; padding-left: 18px; min-height: 20px; }
+  pre { background: #1d1d1d; color: #d8f5d0; padding: 8px; font-size: 12px; overflow: auto; max-height: 260px; white-space: pre-wrap; margin: 0; }
+  #receipt { background: #fff; border: 1px solid #bbb; padding: 8px; white-space: pre-wrap; font-size: 14px; }
+  .badge { font-size: 12px; background: #333; color: #fff; padding: 2px 6px; border-radius: 3px; }
+  .hidden { display: none; }
+  .term { display: flex; gap: 8px; flex-wrap: wrap; }
+  .term > div { flex: 1 1 300px; }
+</style>
+</head>
+<body>
+<h1>Sandpit <span class="badge" id="where"></span> <span class="badge hidden" id="left"></span></h1>
+<div class="cols">
+  <div class="col">
+    <iframe id="game" title="Your game"></iframe>
+    <form id="say"><input id="text" maxlength="200" autocomplete="off" aria-label="Say what to change" placeholder="make the cat jump higher"><button id="go" type="submit">Go</button></form>
+    <div id="heard"></div>
+    <ol id="steps"></ol>
+    <div id="status"></div>
+    <div id="choices"></div>
+    <h2>Your line</h2>
+    <div id="line"></div>
+    <p><button id="back" type="button" class="hidden"></button> <button id="wreck" type="button" class="hidden">Wreck everything</button> <button id="done" type="button" class="hidden">I am done</button></p>
+    <h2>Receipt</h2>
+    <div id="receipt"></div>
+  </div>
+  <div class="col hidden" id="twincol">
+    <iframe id="twin" title="The same game with git as its undo"></iframe>
+    <p>The same game with git as its undo <button id="git" type="button">Try git</button></p>
+    <div id="twinout"></div>
+  </div>
+</div>
+<h2>What is on each computer</h2>
+<div class="term">
+  <div><div>Yours</div><pre id="term-mine"></pre></div>
+  <div id="term-twin-box" class="hidden"><div>The git twin</div><pre id="term-twin"></pre></div>
+</div>
+<script type="module" src="/app.js"></script>
+</body>
+</html>

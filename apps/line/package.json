@@ -1,0 +1,26 @@
+{
+  "name": "@sandpit/line",
+  "version": "0.1.0",
+  "description": "The Line: the version line, the Notebook, the API and the page.",
+  "license": "MIT",
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.json && node build.mjs",
+    "typecheck": "tsc -p tsconfig.typecheck.json && tsc -p web/tsconfig.json",
+    "start": "tsx src/main.ts"
+  },
+  "dependencies": {
+    "@hono/node-server": "^1.13.7",
+    "@sandpit/connectors": "workspace:*",
+    "@sandpit/core": "workspace:*",
+    "@sandpit/drivers": "workspace:*",
+    "@sandpit/kit": "workspace:*",
+    "hono": "^4.6.14"
+  },
+  "devDependencies": {
+    "esbuild": "^0.24.2"
+  }
+}
