@@ -15,7 +15,10 @@
     "typecheck": "pnpm -r --workspace-concurrency=1 typecheck",
     "dev": "tsx scripts/dev.ts",
     "demo": "tsx scripts/demo.ts",
-    "claims": "tsx scripts/claims-check.ts"
+    "claims": "tsx scripts/claims-check.ts",
+    "night": "SANDPIT_DRIVER=local SANDPIT_CONNECTORS=local tsx apps/line/src/cli.ts night --force",
+    "tidy": "SANDPIT_DRIVER=local SANDPIT_CONNECTORS=local tsx apps/line/src/cli.ts tidy",
+    "setup:sprites": "tsx scripts/setup.ts"
   },
   "devDependencies": {
     "@types/node": "^22.10.0",

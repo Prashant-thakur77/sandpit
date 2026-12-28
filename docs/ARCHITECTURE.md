@@ -1,0 +1,153 @@
+# How Sandpit is put together
+
+Sandpit gives one child a computer with a game-making agent on it. The child says a change, the
+agent makes it and plays it to check it, and every sentence becomes a save point of the whole
+computer, drawn as a dot on a line. Going back is a restore of that computer.
+
+Nothing on this page is a measurement. Numbers live on the proof page (`/proof`) and come from
+the files in `docs/evidence/`.
+
+## Two Sprites, and why
+
+A restore throws away everything written on a Sprite since the checkpoint. If the list of dots
+and the child's Notebook lived on the same Sprite as the game, going back would erase them. So
+they live on a second Sprite that is never restored.
+
+| Sprite | Holds | May do | May not do |
+|---|---|---|---|
+| `line` (the Line) | The version line, the Notebook, the acts log, the grown-up page, the database, the automations, every partner connector | Serve the pages. Call the pit service on pit, guest and wreck Sprites. Ask the platform to checkpoint, restore and fork them. Call hearing, memory, the family folder and the model | It is never restored, so nothing a restore does can remove a dot or a Notebook line |
+| `pit-<alias>` (the pit) | The child's game project: `game.json`, `rules.js`, drawings, packages, its own git history, the built game, the builder loop | Build and serve the game, run the play-test, call the model through the gateway, reach package registries | Reach the Line, the Notebook, hearing, memory or the family folder. It has no automations and no partner connector |
+| `pit-<alias>-b` | A fork of the pit for "both ways" or for night shift | The same as the pit | It is made and destroyed by the Line. One user at a time |
+| `pit-<alias>-ahead` | A stopped fork that holds dots later than where the child went back to | The same as the pit | Made and destroyed by the Line |
+| `guest-1`, `guest-2`, `guest-git` | Forks of the pit's `golden` checkpoint for visitors, and the git twin | The same as the pit, under the label `guest` | Reach the child's pit, line or Notebook |
+| `wreck-<n>` | Short-lived forks for tests and the timing sample | The same as the pit, under the label `wreck` | Outlive their job: tidy-up destroys old ones |
+
+How the split is enforced on the platform (set by `scripts/setup.ts`, planned in
+`packages/core/src/platform.ts`):
+
+- Labels: `line` on the Line; `pit`, `guest` or `wreck` on the others; `model` on every Sprite
+  that may call the model.
+- Service grants: three, all with the Line as the source and service `pit` as the target
+  (`line -> pit`, `line -> guest`, `line -> wreck`). No grant has a pit, guest or wreck as its source.
+- Connector policies: the partner connectors answer to the label `line`; the model connector
+  answers to the label `model`.
+- Egress policy on pit, guest and wreck Sprites: package registries and the gateway, then deny
+  everything else. A site is added by a parent's approval followed by one command.
+- Public URL: the Line alone. Every other Sprite's URL stays private.
+- Spend limits: one a Sprite.
+
+```
+                      the child's browser            a visitor's browser
+                              |                              |
+                              v                              v
+  +--------------------------------------------------------------------------+
+  |  line  (never restored)                                                  |
+  |  pages + JSON API      database: dots, moves, Notebook, acts, nights     |
+  |  automations: night, night-again, tidy, guest-reset, timing-sample,      |
+  |               weekly                                                     |
+  +----+------------------+-------------------+------------------------------+
+       | service grant    | platform calls    | connector gateway
+       | (service `pit`)  | checkpoint,       | (label `line`)
+       |                  | restore, fork     |
+       v                  v                   +--> hearing
+  +-----------------------------+             +--> memory
+  |  pit-<alias>                |             +--> family folder
+  |  ~/game, builder, play-test |             +--> another connector goes here
+  +--------------+--------------+
+                 | fork of a checkpoint
+     +-----------+------------+----------------+
+     v                        v                v
+  pit-<alias>-b        pit-<alias>-ahead    guest-1, guest-2, guest-git, wreck-<n>
+  (both ways, night)   (later dots)         (visitors, tests)
+
+  pit, guest and wreck Sprites reach: package registries, and the model through the
+  gateway (label `model`). Nothing else.
+```
+
+## The order of work for one change
+
+`apps/line/src/change.ts` runs these steps. Code decides each one.
+
+1. Filter. A sentence that gives or asks for a personal detail is refused with child words.
+2. Sort. Rules decide what kind of sentence it is. The model is asked when the rules are unsure;
+   if it is still unsure the child gets a choice, never a guess.
+3. Budget check for this child or this visitor.
+4. Checkpoint the pit as `pre<id>`: the save from before the change.
+5. Make the change by the cheapest path that can do it: a rule (plain code gives a patch), then
+   quick (the model gives a patch and code checks it), then the builder loop on the pit.
+6. Play-test on the pit. If a rule or quick change fails it, the builder gets one try.
+7. Checkpoint the pit as `d<id>` and write the dot. "Works" is the play-test's verdict.
+8. If it does not work and the child's standing order says so, restore to the last dot that
+   worked, write that in the acts log, and tell the child.
+9. If it works, in the background: a summary, the memory index, and the playable filed in the
+   family folder. What fails here is retried by tidy-up and shown as not filed yet.
+
+## Night shift
+
+`apps/line/src/night.ts` works on a fork (`pit-<alias>-b`) of the child's current dot and never
+on the child's own pit. Each parked idea starts from the same save, is built with the night
+budget, play-tested and saved as a dot of kind `night` held by the fork. In the morning the page
+shows both games. Keep carries the idea's files into the child's pit as a new dot (or says the
+idea again when the game has moved on). Bin destroys the copy. Every job writes a dated row,
+failures included; the rows are on `/proof` and on the grown-up page. With no model connected,
+ideas a rule can make are tried and the rest are marked as needing the helper.
+
+The same file holds the other jobs: tidy-up (re-file, re-index, archive old dots to the folder,
+destroy stale forks), the guest reset, the timing sample and the weekly card. `apps/line/src/cli.ts`
+runs one job per call; the automations on the Line call it.
+
+## Who decides what
+
+Plain code decides. The model reads and explains. Each rule has one file in `packages/core/src/`
+and a test beside it in `packages/core/test/`.
+
+| Decision | File |
+|---|---|
+| Whether a sentence carries a personal detail | `filter.ts` |
+| What kind of sentence it is, and when to ask instead of guess | `sorter.ts` |
+| What a rule-path sentence changes | `rulepath.ts` |
+| Whether a patch from the model is allowed | `patch.ts`, `quickpath.ts` |
+| What the builder's tools may touch and run | `tools.ts` |
+| Turns, seconds and spend for one change | `budget.ts` |
+| Checkpoint names, when the save from before is deleted, which Sprite may be destroyed, the receipt of a move | `line.ts` |
+| How a move is done: restore, the "ahead" machine, or files | `plan.ts` |
+| How many platform operations a minute | `ops.ts` |
+| Standing orders and when they fire | `orders.ts` |
+| Habits read from the line | `habits.ts` |
+| Words sent to hearing | `keyterms.ts`, `hearing.ts` |
+| Whether a spoken memory is sure enough to jump | `jump.ts`, `rrf.ts` |
+| Which files may be carried between machines | `carry.ts` |
+| Both ways: which machine, whether the two differ, which may be kept | `both.ts` |
+| Night shift: whether to run, which ideas, the budget, carry or say again, what to archive, the log words | `night.ts` |
+| The weekly card, the sweater card, the parent's note | `weekly.ts` |
+| Whose approval counts, sessions, passphrases | `parent.ts`, `parentpage.ts` |
+| What may be public | `publish.ts` |
+| Allowed sites: the host a blocked step wanted, the status of a request, the command | `sites.ts` |
+| Guest limits and live or recording | `guestlimits.ts` |
+| The set-up plan, egress rules, automations, tear-down targets | `platform.ts` |
+| How natural breakage is counted | `natural.ts` |
+| Every sentence a child sees or hears | `childwords.ts` with `data/childwords.json` |
+
+Drivers and connectors do not decide. `packages/drivers` is the one way to the platform (a local
+stand-in and the Sprites HTTP API behind the same interface). `packages/connectors` is the one way
+to a partner, so every call is counted and can be replayed.
+
+## Where another connector would attach
+
+1. Add an interface and two implementations (the real one and a local stand-in) under
+   `packages/connectors/src/<name>/`, and return it from `createConnectors` in
+   `packages/connectors/src/index.ts`. Calls go through `gatewayFetch`, so they are counted.
+2. Give it a connection id variable `SANDPIT_CONN_<NAME>` and read it in
+   `apps/line/src/world.ts` (`connectorsFromEnv`). With no id the stand-in is used and the page
+   says so.
+3. On the platform, give the connection an access policy with the label `line`. The pit never
+   gets it.
+4. Call it from the Line in the background step of a change (step 9 above) or from a job in
+   `apps/line/src/night.ts`. Any rule about when to call it goes in `packages/core/src/` with a test.
+
+## What the laptop stand-in is
+
+`SANDPIT_DRIVER=local` keeps each "Sprite" as a folder under `SANDPIT_DATA/sprites/`, with
+checkpoints as copies of that folder. `SANDPIT_CONNECTORS=local` uses stand-ins for hearing,
+memory, the folder and the model. It runs the same Line and pit code with no account. Results
+from it are labelled "laptop stand-in" everywhere and say nothing about Sprites.
