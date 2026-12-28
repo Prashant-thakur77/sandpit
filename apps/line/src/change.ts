@@ -95,7 +95,9 @@ export async function checkpointWithRetry(world: World, sprite: string, id: stri
     try {
       await world.checkpoint(sprite, id, comment);
       return true;
-    } catch {
+    } catch (err) {
+      // The caller turns a false into child words; the reason is kept here for the grown-up.
+      console.error(`checkpoint ${id} on ${sprite} failed (try ${i + 1} of ${tries}): ${err instanceof Error ? err.message.slice(0, 200) : 'unknown error'}`);
       if (i + 1 < tries) await sleep(world.driver.kind === 'local' ? 100 : 1000);
     }
   }
