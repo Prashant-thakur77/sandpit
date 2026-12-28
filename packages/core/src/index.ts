@@ -47,3 +47,8 @@ export * from './hearing.js';
 export * from './notebook.js';
 export * from './recover.js';
 export * from './parentpage.js';
+export * from './natural.js';
+export * from './platform.js';
+export * from './night.js';
+export * from './weekly.js';
+export * from './sites.js';
