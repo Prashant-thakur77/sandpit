@@ -84,3 +84,62 @@ export interface Wreck {
   guest?: boolean;
   expect?: { slider: Expectation; git: Expectation; gitReinstall: Expectation };
 }
+
+/** Who wrote a sentence of the paths run: us, or a writer that saw only a short description of the product. */
+export type SentenceOrigin = 'own' | 'outside';
+
+/**
+ * What became of one sentence said to the change loop with no model:
+ * `rule` (the plain-code rule path made a dot), `needs-helper` (no rule matched and no model is set),
+ * `rule-said-no` (a rule matched and declined: nothing to change, no room, at a limit),
+ * `refused` (the personal-detail filter), `review` (the sorter was unsure and showed a choice),
+ * `not-a-change` (the sorter put it in another category) and `error` (the run stopped early).
+ */
+export type PathOutcome = 'rule' | 'needs-helper' | 'rule-said-no' | 'refused' | 'review' | 'not-a-change' | 'error';
+
+export const PATH_OUTCOMES: readonly PathOutcome[] = ['rule', 'needs-helper', 'rule-said-no', 'refused', 'review', 'not-a-change', 'error'];
+
+/** One sentence of the paths run, before the stamp is added. */
+export interface PathRun {
+  sentence_id: string;
+  origin: SentenceOrigin;
+  size: string;
+  /** The path the change took, when a dot was made. */
+  path: string | null;
+  /** What the play-test said of the dot. Null when no dot was made. */
+  works: boolean | null;
+  /** From the sentence going in until the Line's last event, by our own clock. */
+  seconds: number | null;
+  usd: number;
+  outcome: PathOutcome;
+  /** The sorter's category when it was not a change. */
+  category?: string;
+  /** What the Line told the child when no dot was made. */
+  said?: string;
+  model: 'none';
+  error?: string;
+  cleanup_error?: string;
+}
+export type PathLine = PathRun & Stamp;
+
+export type MemoryMode = 'fused' | 'keyword' | 'dense';
+export const MEMORY_MODES: readonly MemoryMode[] = ['fused', 'keyword', 'dense'];
+
+/** One search of one go-back phrase, before the stamp is added. */
+export interface MemoryRun {
+  phrase_id: string;
+  origin: string;
+  mode: MemoryMode;
+  /** Phrases with an even number in order of arrival set the thresholds; the odd ones are reported. */
+  split: 'tune' | 'report';
+  right_dot: number;
+  /** The place of the right dot among the hits, 1 for the best. Null when it was not among them. */
+  rank_of_right: number | null;
+  decision: 'jump' | 'review' | 'none';
+  jumped: boolean;
+  jumped_right: boolean;
+  /** True when the right dot is the one the line was already at, which a search leaves out. */
+  right_is_current: boolean;
+  error?: string;
+}
+export type MemoryLine = MemoryRun & Stamp;

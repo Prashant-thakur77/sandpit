@@ -2,8 +2,8 @@
 // The proof page and the claims check import these, so a number has one way of being computed.
 // Nothing here reads a file or a clock.
 
-import { ARMS } from './types.js';
-import type { Arm, ControlRun, Origin, TimingRun, WreckRun } from './types.js';
+import { ARMS, MEMORY_MODES, PATH_OUTCOMES } from './types.js';
+import type { Arm, ControlRun, MemoryMode, MemoryRun, Origin, PathOutcome, PathRun, SentenceOrigin, TimingRun, WreckRun } from './types.js';
 
 // ---------- numbers ----------
 
@@ -343,4 +343,159 @@ export function controlRows(lines: readonly ControlRun[]): { allPass: boolean; r
   for (const line of lines) newest.set(line.control, line);
   const rows = [...newest.values()].map((line) => [line.control, line.expected, line.got, line.pass ? 'pass' : 'fail']);
   return { allPass: newest.size > 0 && [...newest.values()].every((line) => line.pass), rows };
+}
+
+// ---------- paths: what became of each sentence with no model ----------
+
+export interface PathRow {
+  origin: SentenceOrigin;
+  sentences: number;
+  /** How many sentences ended each way. */
+  outcomes: Record<PathOutcome, number>;
+  /** Of the dots the rule path made, how many passed the play-test. */
+  ruleWorks: number;
+  /** The middle time of the sentences the rule path handled, in seconds. Null when there were none. */
+  ruleMedianSeconds: number | null;
+  /** The middle time of every sentence that was timed. */
+  medianSeconds: number | null;
+}
+
+const PATH_ORIGINS: readonly SentenceOrigin[] = ['own', 'outside'];
+
+/** One row per origin. The own set and the outside set are never added together. */
+export function pathRows(lines: readonly PathRun[]): PathRow[] {
+  const rows: PathRow[] = [];
+  for (const origin of PATH_ORIGINS) {
+    const part = lines.filter((line) => line.origin === origin);
+    if (part.length === 0) continue;
+    const outcomes = Object.fromEntries(PATH_OUTCOMES.map((name) => [name, 0])) as Record<PathOutcome, number>;
+    for (const line of part) outcomes[line.outcome] += 1;
+    const rule = part.filter((line) => line.outcome === 'rule');
+    const timed = (list: readonly PathRun[]) => list.map((line) => line.seconds).filter((s): s is number => typeof s === 'number');
+    rows.push({
+      origin,
+      sentences: part.length,
+      outcomes,
+      ruleWorks: rule.filter((line) => line.works === true).length,
+      ruleMedianSeconds: median(timed(rule)),
+      medianSeconds: median(timed(part)),
+    });
+  }
+  return rows;
+}
+
+export const PATH_COLUMNS = [
+  'Written by',
+  'Sentences',
+  'Rule path',
+  'Rule dots that work',
+  'Needs the helper',
+  'Rule said no',
+  'Refused',
+  'Review',
+  'Not a change',
+  'Error',
+  'Middle (s), rule path',
+  'Middle (s), all',
+] as const;
+
+const PATH_ORIGIN_WORDS: Record<SentenceOrigin, string> = { own: 'us', outside: 'an outside writer' };
+const twoPlaces = (value: number | null) => (value === null ? 'none' : value.toFixed(2));
+
+export function pathCells(rows: readonly PathRow[]): string[][] {
+  return rows.map((row) => [
+    PATH_ORIGIN_WORDS[row.origin],
+    String(row.sentences),
+    `${row.outcomes.rule} of ${row.sentences}`,
+    `${row.ruleWorks} of ${row.outcomes.rule}`,
+    String(row.outcomes['needs-helper']),
+    String(row.outcomes['rule-said-no']),
+    String(row.outcomes.refused),
+    String(row.outcomes.review),
+    String(row.outcomes['not-a-change']),
+    String(row.outcomes.error),
+    twoPlaces(row.ruleMedianSeconds),
+    twoPlaces(row.medianSeconds),
+  ]);
+}
+
+export const NOT_A_CHANGE_COLUMNS = ['Written by', 'Sorted as', 'Sentences'] as const;
+
+/** Where the sorter put the sentences it did not treat as a change. */
+export function notAChangeRows(lines: readonly PathRun[]): string[][] {
+  const rows: string[][] = [];
+  for (const origin of PATH_ORIGINS) {
+    const counts = new Map<string, number>();
+    for (const line of lines) {
+      if (line.origin !== origin || line.outcome !== 'not-a-change') continue;
+      const category = line.category ?? 'unknown';
+      counts.set(category, (counts.get(category) ?? 0) + 1);
+    }
+    for (const [category, n] of [...counts].sort((a, b) => a[0].localeCompare(b[0]))) rows.push([PATH_ORIGIN_WORDS[origin], category, String(n)]);
+  }
+  return rows;
+}
+
+// ---------- memory: the reported half of the go-back phrases ----------
+
+export interface MemoryRow {
+  mode: MemoryMode;
+  /** Searches of the reported half in this mode. */
+  phrases: number;
+  rankOne: number;
+  inShownThree: number;
+  jumped: number;
+  jumpedWrong: number;
+  /** The rule answered "no version like that". */
+  none: number;
+  errored: number;
+}
+
+/** One row per way of searching, over the reported half only. The tuning half is counted and never scored. */
+export function memoryRows(lines: readonly MemoryRun[]): { rows: MemoryRow[]; tunePhrases: number; reportPhrases: number } {
+  const ids = (split: 'tune' | 'report') => new Set(lines.filter((line) => line.split === split).map((line) => `${line.origin}:${line.phrase_id}`)).size;
+  const reported = lines.filter((line) => line.split === 'report');
+  const rows: MemoryRow[] = [];
+  for (const mode of MEMORY_MODES) {
+    const part = reported.filter((line) => line.mode === mode);
+    if (part.length === 0) continue;
+    const ran = part.filter((line) => typeof line.error !== 'string');
+    rows.push({
+      mode,
+      phrases: part.length,
+      rankOne: ran.filter((line) => line.rank_of_right === 1).length,
+      inShownThree: ran.filter((line) => line.rank_of_right !== null && line.rank_of_right <= 3).length,
+      jumped: ran.filter((line) => line.jumped).length,
+      jumpedWrong: ran.filter((line) => line.jumped && !line.jumped_right).length,
+      none: ran.filter((line) => line.decision === 'none').length,
+      errored: part.length - ran.length,
+    });
+  }
+  return { rows, tunePhrases: ids('tune'), reportPhrases: ids('report') };
+}
+
+export const MEMORY_COLUMNS = [
+  'Search',
+  'Phrases',
+  'Right version ranked 1st',
+  'Right version among the three shown',
+  'Went straight there',
+  'Went straight to the wrong one',
+  'Said "no version like that"',
+  'Failed',
+] as const;
+
+const MODE_WORDS: Record<MemoryMode, string> = { fused: 'All together (fused)', keyword: 'Exact words only (keyword)', dense: 'Meaning only (dense)' };
+
+export function memoryCells(rows: readonly MemoryRow[]): string[][] {
+  return rows.map((row) => [
+    MODE_WORDS[row.mode],
+    String(row.phrases),
+    `${row.rankOne} of ${row.phrases}`,
+    `${row.inShownThree} of ${row.phrases}`,
+    `${row.jumped} of ${row.phrases}`,
+    `${row.jumpedWrong} of ${row.phrases}`,
+    `${row.none} of ${row.phrases}`,
+    String(row.errored),
+  ]);
 }

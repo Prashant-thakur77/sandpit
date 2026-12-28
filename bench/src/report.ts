@@ -5,6 +5,14 @@ import { readdir } from 'node:fs/promises';
 import { CONTROLS_FILE, EVIDENCE_DIR, readEvidence } from './evidence.js';
 import {
   CONTROL_COLUMNS,
+  MEMORY_COLUMNS,
+  NOT_A_CHANGE_COLUMNS,
+  PATH_COLUMNS,
+  memoryCells,
+  memoryRows,
+  notAChangeRows,
+  pathCells,
+  pathRows,
   NOT_BROKEN_COLUMNS,
   TIMING_COLUMNS,
   WRECK_COLUMNS,
@@ -18,13 +26,20 @@ import {
   timingRows,
   wreckCells,
 } from './tables.js';
-import type { ControlLine, TimingLine, WreckLine } from './types.js';
+import type { ControlLine, MemoryLine, PathLine, TimingLine, WreckLine } from './types.js';
 
 export interface ReportInput {
   wrecks: readonly WreckLine[];
   timings: readonly TimingLine[];
   controls: readonly ControlLine[];
+  paths?: readonly PathLine[];
+  memory?: readonly MemoryLine[];
 }
+
+export const PATHS_NOTE =
+  'Every sentence was said once to the change loop with no model set, on its own fresh copy of the clean game. "Rule path" is what plain code handled by itself; "needs the helper" is what would go to a model.';
+export const MEMORY_NOTE =
+  'Half the phrases (even numbers in order of arrival) are kept for setting the thresholds. This table is the other half.';
 
 export const NOT_RUN = 'Not run yet.';
 export const STAND_IN_NOTE =
@@ -71,7 +86,9 @@ export function renderReport(input: ReportInput): string {
   const wrecks = groupByWhere(input.wrecks);
   const timings = groupByWhere(input.timings);
   const controls = groupByWhere(input.controls);
-  const places = [...new Set([...controls.keys(), ...wrecks.keys(), ...timings.keys()])];
+  const paths = groupByWhere(input.paths ?? []);
+  const memory = groupByWhere(input.memory ?? []);
+  const places = [...new Set([...controls.keys(), ...wrecks.keys(), ...timings.keys(), ...paths.keys(), ...memory.keys()])];
   if (places.length === 0) return `${NOT_RUN}\n`;
 
   const out: string[] = [];
@@ -96,6 +113,23 @@ export function renderReport(input: ReportInput): string {
     const timed = timings.get(place) ?? [];
     if (timed.length === 0) out.push(`Timings: ${NOT_RUN}`, '');
     else out.push('Timings:', textTable(TIMING_COLUMNS, timingCells(timingRows(timed))), '');
+
+    const said = paths.get(place) ?? [];
+    if (said.length === 0) out.push(`Paths: ${NOT_RUN}`, '');
+    else {
+      const models = [...new Set(said.map((line) => line.model))].join(', ');
+      out.push(`Paths (model: ${models}): ${said.length} sentences`, PATHS_NOTE, textTable(PATH_COLUMNS, pathCells(pathRows(said))));
+      const other = notAChangeRows(said);
+      if (other.length > 0) out.push('Sentences the sorter did not treat as a change:', textTable(NOT_A_CHANGE_COLUMNS, other));
+      out.push('');
+    }
+
+    const searched = memory.get(place) ?? [];
+    if (searched.length === 0) out.push(`Memory: ${NOT_RUN}`, '');
+    else {
+      const { rows, tunePhrases, reportPhrases } = memoryRows(searched);
+      out.push(`Memory: ${reportPhrases} phrases reported, ${tunePhrases} kept for tuning`, MEMORY_NOTE, textTable(MEMORY_COLUMNS, memoryCells(rows)), '');
+    }
   }
   return out.join('\n');
 }
@@ -110,11 +144,13 @@ export async function readReportInput(dir: string = EVIDENCE_DIR): Promise<Repor
     files = [];
   }
   const current = files.filter((file) => file.endsWith('.jsonl') && !/\.void-\d+\.jsonl$/.test(file));
-  const input = { wrecks: [] as WreckLine[], timings: [] as TimingLine[], controls: [] as ControlLine[] };
+  const input = { wrecks: [] as WreckLine[], timings: [] as TimingLine[], controls: [] as ControlLine[], paths: [] as PathLine[], memory: [] as MemoryLine[] };
   for (const file of current) {
     if (file.startsWith('wrecks-')) input.wrecks.push(...(await readEvidence<WreckLine>(file, dir)));
     else if (file.startsWith('timings-')) input.timings.push(...(await readEvidence<TimingLine>(file, dir)));
     else if (file === CONTROLS_FILE) input.controls.push(...(await readEvidence<ControlLine>(file, dir)));
+    else if (file === 'paths.jsonl') input.paths.push(...(await readEvidence<PathLine>(file, dir)));
+    else if (file === 'memory.jsonl') input.memory.push(...(await readEvidence<MemoryLine>(file, dir)));
   }
   return input;
 }

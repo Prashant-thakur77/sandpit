@@ -1,0 +1,27 @@
+{
+  "written_by": "the builders",
+  "written_on": "2026-12-29",
+  "note": "The 12 sentences of the guest sample line (the first 8 are the offline demo's), then 8 example sentences of the rule shapes. All were in the repository before this run.",
+  "sentences": [
+    {"id": "b01", "text": "make the sky pink", "size": "small", "from": "apps/line/src/guest.ts sample line and scripts/demo.ts"},
+    {"id": "b02", "text": "make the cat jump higher", "size": "small", "from": "apps/line/src/guest.ts sample line and scripts/demo.ts"},
+    {"id": "b03", "text": "add three coins", "size": "medium", "from": "apps/line/src/guest.ts sample line and scripts/demo.ts"},
+    {"id": "b04", "text": "make the ground green", "size": "small", "from": "apps/line/src/guest.ts sample line and scripts/demo.ts"},
+    {"id": "b05", "text": "make the cat purple", "size": "small", "from": "apps/line/src/guest.ts sample line and scripts/demo.ts"},
+    {"id": "b06", "text": "make the cat faster", "size": "small", "from": "apps/line/src/guest.ts sample line and scripts/demo.ts"},
+    {"id": "b07", "text": "add a dog that walks", "size": "medium", "from": "apps/line/src/guest.ts sample line and scripts/demo.ts"},
+    {"id": "b08", "text": "make the cat bigger", "size": "small", "from": "apps/line/src/guest.ts sample line and scripts/demo.ts"},
+    {"id": "b09", "text": "make the sky dark blue", "size": "small", "from": "apps/line/src/guest.ts sample line"},
+    {"id": "b10", "text": "add a flag at the end", "size": "medium", "from": "apps/line/src/guest.ts sample line"},
+    {"id": "b11", "text": "make the cat green", "size": "small", "from": "apps/line/src/guest.ts sample line"},
+    {"id": "b12", "text": "call the game Cat Dash", "size": "medium", "from": "apps/line/src/guest.ts sample line"},
+    {"id": "b13", "text": "give the cat 5 lives", "size": "small", "from": "packages/core/src/rulepath.ts shape example"},
+    {"id": "b14", "text": "make it floaty", "size": "small", "from": "packages/core/src/rulepath.ts shape example"},
+    {"id": "b15", "text": "make it night", "size": "small", "from": "packages/core/src/rulepath.ts shape example"},
+    {"id": "b16", "text": "add a baddie", "size": "medium", "from": "packages/core/src/rulepath.ts shape example"},
+    {"id": "b17", "text": "add spikes", "size": "medium", "from": "packages/core/src/rulepath.ts shape example"},
+    {"id": "b18", "text": "take away all the coins", "size": "medium", "from": "packages/core/src/rulepath.ts shape example"},
+    {"id": "b19", "text": "call the cat Zorblax", "size": "medium", "from": "packages/core/src/rulepath.ts shape example"},
+    {"id": "b20", "text": "you win when you get all the coins", "size": "big", "from": "packages/core/src/rulepath.ts shape example"}
+  ]
+}

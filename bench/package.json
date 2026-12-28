@@ -9,6 +9,9 @@
     "wrecks": "tsx src/cli.ts wrecks",
     "controls": "tsx src/cli.ts controls",
     "timings": "tsx src/cli.ts timings",
+    "paths": "tsx src/cli.ts paths",
+    "memory-line": "tsx src/cli.ts memory-line",
+    "memory": "tsx src/cli.ts memory",
     "report": "tsx src/cli.ts report"
   },
   "dependencies": {

@@ -17,6 +17,14 @@ those files. The rules for every measurement are in [RULES.md](RULES.md), writte
 | `src/tables.ts` | Pure functions from evidence lines to table rows. The proof page and the claims check use these, so each number is computed in one place. |
 | `src/evidence.ts` | Appends and reads JSON lines under `docs/evidence/`. Adds the time, where it ran, the driver and the commit to every line. |
 | `src/pit-hooks.ts` | The two things the bench needs from the pit. `makeGolden` makes the clean machine: it packs the kit, writes the tarball and the pit bundle into the machine at `/opt/sandpit/` (`$SANDPIT_ROOT/opt/sandpit/` on the laptop stand-in), runs `pit golden` on the machine, starts the pit service, checks the play-test passes and takes the checkpoint `golden`. `playtest` asks the machine's pit service (`POST /playtest`); a pit that is down or will not start is "not working" with the reason `pit-down`. |
+| `sets/own-sentences.json` | 20 sentences written by us: the 12 of the guest sample line and 8 example sentences of the rule shapes. |
+| `sets/outside-sentences.json` | 40 sentences from a writer that saw only a short description of the product. |
+| `sets/memory-line-sentences.json` | The candidates the memory line is made from, in the order they are said. |
+| `sets/memory-line-captions.json`, `sets/memory-line-truth.json` | Written by `memory-line`: each dot's caption and summary with no sentence, and each dot's sentence apart. |
+| `src/line.ts` | Opens a Line of the bench's own in this process: local driver, local connectors, no model. |
+| `src/paths.ts` | The paths run: each sentence of the two sets is said once to the Line's change loop on its own fresh fork of the clean checkpoint, and what became of it is one line. |
+| `src/memory-line.ts` | Makes one line of 40 working dots by the rule path alone and keeps it on disk for the memory run. |
+| `src/memory.ts` | The memory run: each go-back phrase is searched on the kept line three ways through the Line's own search, one line each. |
 | `src/report.ts` | Prints the tables of `tables.ts` for whatever evidence files exist, each headed by where it ran. |
 | `src/cli.ts` | The command line entry for the scripts below. |
 | `test/` | Tests: the tables and the report on hand-made lines, the shape of the wreck list, the whole harness on the local driver with a tiny stand-in game, and the pit hooks against a real golden pit (one tracked-file wreck, one `node_modules` wreck, one global-tool wreck, a wrecked settings file and a locked folder). |
@@ -64,6 +72,16 @@ pnpm --filter @sandpit/bench wrecks --only packages-gone
 # Checkpoint and restore pairs.
 pnpm --filter @sandpit/bench timings --n 100
 
+# Every sentence of bench/sets/ said once with no model. Refuses when paths.jsonl already holds a run.
+pnpm --filter @sandpit/bench paths
+
+# The line the memory run searches: 40 working dots, kept in .sandpit/bench/memory-line/.
+pnpm --filter @sandpit/bench memory-line
+
+# The go-back phrases, searched three ways on that line. A phrases file is a list of
+# { "id", "text", "dot" }; even numbers in order of arrival tune, odd numbers are reported.
+pnpm --filter @sandpit/bench memory --phrases bench/sets/<phrases file>.json
+
 # The tables for whatever evidence files exist. Writes nothing.
 pnpm --filter @sandpit/bench report
 ```
@@ -91,6 +109,8 @@ On the laptop stand-in:
 | `wrecks-<where>.jsonl` | One run of one wreck under one way of recovering: whether it broke the game, whether the game came back, the seconds, what the play-test said, and an `error` if the run stopped early. |
 | `timings-<where>.jsonl` | One timed step: `checkpoint`, `restore`, `restore-to-playing` or `fork`, in milliseconds. A failed step has no time and an `error`. |
 | `controls.jsonl` | One control: what was expected, what was got, pass or fail. |
+| `paths.jsonl` | One sentence said with no model: who wrote it, what became of it (`rule`, `needs-helper`, `rule-said-no`, `refused`, `review`, `not-a-change`, `error`), whether the dot works, the seconds. |
+| `memory.jsonl` | One search of one go-back phrase in one way: the place of the right version, what the jump rule decided, and `split` (`tune` or `report`). |
 
 `<where>` is where it ran, with hyphens for spaces: `laptop-stand-in`, `wreck-fork`, `guest-fork`
 or `child-sprite`. Every line also carries the place in its `where` field. Results from the

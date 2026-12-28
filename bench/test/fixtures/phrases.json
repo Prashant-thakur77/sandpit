@@ -1,0 +1,9 @@
+{
+  "written_by": "a test fixture, not a measurement",
+  "phrases": [
+    { "id": "f1", "text": "go back to when the cat was purple", "dot": 3 },
+    { "id": "f2", "text": "the one with the pink sky", "dot": 2 },
+    { "id": "f3", "text": "when there was a submarine with lasers", "dot": 2 },
+    { "id": "f4", "text": "back to when the ground was green", "dot": 4 }
+  ]
+}
