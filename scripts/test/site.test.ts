@@ -162,7 +162,8 @@ describe('the static copy', () => {
     const html = read('index.html');
     expect(html).toContain('window.__SANDPIT_STATIC__=');
     expect(html).toContain('src="./app.js"');
-    expect(html).toContain('href="./app.css"');
+    // The base tag makes ./app.js mean /app.js on any address, so a deep unknown address still loads.
+    expect(html).toContain('<base href="/">');
     expect(html).not.toMatch(/(?:src|href)="\/[^/]/u);
     expect(html).toContain(REPOSITORY);
   });
