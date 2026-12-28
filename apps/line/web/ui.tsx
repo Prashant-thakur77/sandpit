@@ -179,7 +179,8 @@ function Yoke() {
   );
 }
 
-export function Shell({ children, gameName, line, guest, badge, child, title, foot }: { children: ReactNode; gameName?: string | undefined; line?: LineView | null; guest?: boolean; badge?: ReactNode; child?: boolean; title?: string | undefined; foot?: string }) {
+/** `nameIsHeading`: the game's name in the header is the page's one h1 (pages whose own content starts with no title). */
+export function Shell({ children, gameName, nameIsHeading, line, guest, badge, child, title, foot }: { children: ReactNode; gameName?: string | undefined; nameIsHeading?: boolean; line?: LineView | null; guest?: boolean; badge?: ReactNode; child?: boolean; title?: string | undefined; foot?: string }) {
   const { look } = useApp();
   const online = useOnline();
   const [menu, setMenu] = useState(false);
@@ -193,7 +194,7 @@ export function Shell({ children, gameName, line, guest, badge, child, title, fo
       {look === 'sweater' ? <Yoke /> : null}
       <header className="header">
         <Link className="wordmark" href="/">{C.wordmark}</Link>
-        {gameName ? <span className="game-name">{gameName}</span> : null}
+        {gameName ? (nameIsHeading ? <h1 className="game-name">{gameName}</h1> : <span className="game-name">{gameName}</span>) : null}
         {badge}
         <span className="grow" />
         <LookSwitch />

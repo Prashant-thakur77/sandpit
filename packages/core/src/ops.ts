@@ -35,7 +35,29 @@ export interface OpsStats {
 export interface OpsLimiter {
   /** Waits for a free slot in the window, then runs `fn` and returns its result. */
   run<T>(kind: OpKind, fn: () => Promise<T>): Promise<T>;
+  /** How long a caller that arrives now would wait before it starts, in milliseconds. 0 when there is room. */
+  waitMs(): number;
+  /**
+   * Resolves once an operation could start at once and still leave `spare` slots of the window free.
+   * Work nobody is waiting on (making guest machines ahead of time) asks this before each operation,
+   * so a child's change never queues behind it. Rejects when `stopped` says so.
+   */
+  room(spare: number, stopped?: () => boolean): Promise<void>;
   stats(): OpsStats;
+}
+
+/** A wait longer than this is told to the child as a step, so the page is never blank. */
+export const RATE_WAIT_TELL_MS = 2000;
+
+/**
+ * Slots of every window that making guest machines leaves free: three changes a minute.
+ * A cold start needs 18 (the golden save, 15 for the first fork, 2 for the twin), which fits in the other 19.
+ */
+export const GUEST_PREP_SPARE = 6;
+
+/** Whether a wait for a save is long enough to say so. */
+export function tellRateWait(waitMs: number): boolean {
+  return waitMs > RATE_WAIT_TELL_MS;
 }
 
 export function createOpsLimiter(options: OpsLimiterOptions = {}): OpsLimiter {
@@ -96,6 +118,28 @@ export function createOpsLimiter(options: OpsLimiterOptions = {}): OpsLimiter {
           queued -= 1;
         })
         .then(fn);
+    },
+    waitMs(): number {
+      const at = now();
+      prune(at);
+      // Everyone already waiting goes first.
+      const over = starts.length + queued + 1 - max;
+      if (over <= 0) return 0;
+      const frees = starts[Math.min(over, starts.length) - 1];
+      if (frees === undefined) return windowMs;
+      return Math.max(1, frees + windowMs - at) + (over > starts.length ? windowMs : 0);
+    },
+    async room(spare: number, stopped?: () => boolean): Promise<void> {
+      const keep = Math.min(Math.max(0, Math.floor(spare)), max - 1);
+      for (;;) {
+        if (stopped?.()) throw new Error('ops limiter: stopped');
+        const at = now();
+        prune(at);
+        if (starts.length + queued + 1 <= max - keep) return;
+        const oldest = starts[0];
+        // Short naps, so a stop is seen soon.
+        await sleep(Math.min(250, oldest === undefined ? 50 : Math.max(1, oldest + windowMs - at)));
+      }
     },
     stats(): OpsStats {
       prune(now());

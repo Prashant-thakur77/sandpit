@@ -4,6 +4,8 @@ import { ApiError, get } from '../api';
 import type { DotView } from '../api';
 import { A } from '../copy/adult';
 import { C } from '../copy/child';
+import { HOLD_MS, NO_PRESS, wreckPress } from '../tryState';
+import type { WreckEvent, WreckPress } from '../tryState';
 import { Button, Link, useApp } from '../ui';
 
 export interface Listings { before?: string | undefined; after?: string | undefined; back?: string | undefined; now?: string | undefined }
@@ -39,49 +41,57 @@ export function TerminalPane({ mine, twin }: { mine: Listings; twin: Listings | 
   );
 }
 
-/** Red, hold for one second. A short press, plain mode and reduced motion ask "Wreck it?" in its place. */
+/**
+ * Red. Hold for one second with a pointer, or press (a click, Enter or Space) and answer "Wreck it?" with a second press.
+ * Plain mode has no hold. The rules are `wreckPress` in tryState.ts.
+ */
 export function WreckButton({ onWreck, state, reason }: { onWreck(id: string): void; state: 'idle' | 'running' | 'used'; reason?: string | undefined }) {
-  const { calm } = useApp();
-  const [holding, setHolding] = useState(false);
-  const [confirm, setConfirm] = useState<string | null>(null);
+  const { look } = useApp();
+  const plain = look === 'plain';
+  const [press, setPress] = useState<WreckPress>(NO_PRESS);
   const [pick, setPick] = useState(false);
+  const now = useRef<WreckPress>(NO_PRESS);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const fired = useRef(false);
   const yes = useRef<HTMLButtonElement>(null);
+  const off = state !== 'idle';
+  const { holding, confirm } = press;
+  const send = (ev: WreckEvent): void => {
+    const step = wreckPress(now.current, ev, { off, plain });
+    now.current = step.state;
+    setPress(step.state);
+    if (step.timer !== undefined && timer.current) { clearTimeout(timer.current); timer.current = null; }
+    if (step.timer === 'start') timer.current = setTimeout(() => { timer.current = null; send({ type: 'held' }); }, HOLD_MS);
+    if (step.wreck !== undefined) onWreck(step.wreck);
+  };
   useEffect(() => { if (confirm !== null) yes.current?.focus(); }, [confirm]);
   useEffect(() => () => { if (timer.current) clearTimeout(timer.current); }, []);
-  const off = state !== 'idle';
-  const down = (): void => {
-    if (off || calm || holding) return;
-    fired.current = false; setHolding(true);
-    timer.current = setTimeout(() => { fired.current = true; setHolding(false); setConfirm(null); onWreck('everything'); }, 1000);
-  };
-  const up = (): void => { if (timer.current) clearTimeout(timer.current); timer.current = null; setHolding(false); };
+  const end = (): void => send({ type: 'pointer-end' });
   return (
     <div className="wreck">
       <div className="row">
         <button
           type="button" className={`btn btn-danger wreck-btn${holding ? ' is-holding' : ''}`} aria-disabled={off} aria-busy={state === 'running' || undefined} aria-describedby="wreck-why"
-          onPointerDown={(e) => { if (e.button === 0) down(); }} onPointerUp={up} onPointerLeave={up} onPointerCancel={up}
-          onKeyDown={(e) => { if ((e.key === ' ' || e.key === 'Enter') && !e.repeat) down(); }} onKeyUp={(e) => { if (e.key === ' ' || e.key === 'Enter') up(); }} onBlur={up}
-          onClick={() => { if (off || fired.current) { fired.current = false; return; } setConfirm('everything'); }}
+          onPointerDown={(e) => send({ type: 'pointer-down', button: e.button })} onPointerUp={end} onPointerLeave={end} onPointerCancel={end}
+          onBlur={() => send({ type: 'blur' })}
+          onKeyDown={(e) => { if (e.repeat && (e.key === ' ' || e.key === 'Enter')) e.preventDefault(); }}
+          onClick={() => send({ type: 'click', at: Date.now() })}
         >
           <svg className="wreck-ring" aria-hidden="true" width="26" height="26" viewBox="0 0 26 26"><circle cx="13" cy="13" r="10" fill="none" stroke="currentColor" strokeOpacity=".4" strokeWidth="3" /><circle className="wreck-fill" cx="13" cy="13" r="10" fill="none" stroke="currentColor" strokeWidth="3" strokeDasharray="63" strokeDashoffset="63" transform="rotate(-90 13 13)" /></svg>
           {state === 'running' ? A.wrecking : A.wreckAll}
         </button>
         <Button aria-expanded={pick} aria-disabled={off} onClick={() => { if (!off) setPick((p) => !p); }}>{A.wreckPick}</Button>
       </div>
-      <p id="wreck-why" className="soft">{state === 'used' ? reason ?? A.wrecksUsed : state === 'running' ? '' : calm ? '' : A.wreckHold}</p>
+      <p id="wreck-why" className="soft" role="status">{state === 'used' ? reason ?? A.wrecksUsed : state === 'running' ? '' : holding ? A.wreckHolding : plain ? A.wreckPress : A.wreckHold}</p>
       {pick && !off ? (
         <ul className="plain-list wreck-list">
-          {A.wrecks.map(([id, name]) => <li key={id}><Button onClick={() => { setPick(false); setConfirm(id); }}>{name}</Button></li>)}
+          {A.wrecks.map(([id, name]) => <li key={id}><Button onClick={() => { setPick(false); send({ type: 'pick', id, at: Date.now() }); }}>{name}</Button></li>)}
         </ul>
       ) : null}
       {confirm !== null && !off ? (
         <div className="row confirm" role="group" aria-label={A.wreckConfirm}>
           <b>{A.wreckConfirm}</b> <span className="soft">{confirm === 'everything' ? A.wreckAll : A.wrecks.find(([id]) => id === confirm)?.[1]}</span>
-          <Button kind="danger" ref={yes} onClick={() => { const id = confirm; setConfirm(null); onWreck(id); }}>{A.yes}</Button>
-          <Button onClick={() => setConfirm(null)}>{A.no}</Button>
+          <Button kind="danger" ref={yes} onKeyDown={(e) => { if (e.repeat && (e.key === ' ' || e.key === 'Enter')) e.preventDefault(); }} onClick={() => send({ type: 'yes', at: Date.now() })}>{A.yes}</Button>
+          <Button onClick={() => send({ type: 'no' })}>{A.no}</Button>
         </div>
       ) : null}
     </div>

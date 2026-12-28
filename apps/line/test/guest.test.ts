@@ -65,8 +65,10 @@ describe('a guest visit', () => {
     expect(v.fallen).toBe(false);
 
     // The fork was made from the golden checkpoint and holds its own save for every sample dot.
+    // The twin is a fork of the guest fork's `ready` save, so the sample line is built once.
     expect(t.calls).toContain('fork(pit-sample,golden,guest-1)');
-    expect(t.calls).toContain(`fork(pit-sample,golden,${TWIN})`);
+    expect(t.calls).toContain(`fork(guest-1,ready,${TWIN})`);
+    expect(t.calls.filter((c) => c.startsWith('checkpoint(guest-1,pre'))).toEqual([]);
     const saved = (await t.world.driver.listCheckpoints('guest-1')).map((c) => c.id);
     expect(saved).toEqual([...v.dots.map((d) => `d${d.id}`), 'ready']);
     expect((await t.world.driver.listCheckpoints(TWIN)).map((c) => c.id)).toEqual(['ready']);
@@ -229,5 +231,6 @@ describe('the end of a visit', () => {
     const made = dotOf(await sayEvents(t.app, { scope: next.visitorId, text: 'make the cat faster' }));
     expect(made.id).toBeGreaterThan(myDot);
     expect((await post(t.app, '/api/try/end', { visitorId: next.visitorId })).status).toBe(200);
-  }, 60_000);
+  // This file makes more than 25 saves, restores and forks inside a minute, so one of them waits for the limiter.
+  }, 150_000);
 });

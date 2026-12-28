@@ -2,7 +2,7 @@
 import { serve } from '@hono/node-server';
 import { tidyPairs } from './both.js';
 import { newSetupCode } from './grownups.js';
-import { resetIdle } from './guest.js';
+import { prepareGuests, resetIdle, stopGuestPrep } from './guest.js';
 import { purgeNotebook } from './notebook.js';
 import { recover } from './recover.js';
 import { createApp } from './server.js';
@@ -17,7 +17,7 @@ export interface RunningLine {
 }
 
 /** Makes the world, makes sure the child's pit is there, and listens. Port 0 picks a free port. */
-export async function startLine(env: Env, options: Omit<WorldOptions, 'env'> & { port?: number; pit?: boolean } = {}): Promise<RunningLine> {
+export async function startLine(env: Env, options: Omit<WorldOptions, 'env'> & { port?: number; pit?: boolean; /** Make the guest machines ahead of time, behind everything else. */ guests?: boolean } = {}): Promise<RunningLine> {
   const world = createWorld({ ...options, env });
   if (options.pit !== false) await world.ensurePit(world.pitName());
   // What an earlier run left in the middle is put right: a cut-short change, open visits, a half-made pair.
@@ -34,10 +34,13 @@ export async function startLine(env: Env, options: Omit<WorldOptions, 'env'> & {
     try { purgeNotebook(world); } catch { /* tried again next minute */ }
   }, 60_000);
   timer.unref();
+  // Guest machines are made before a visitor asks for one. A failure here is tried again by the first visit.
+  if (options.guests === true) void prepareGuests(world).catch(() => undefined);
   return {
     world, port, url: `http://localhost:${port}`,
     async close() {
       clearInterval(timer);
+      await stopGuestPrep(world);
       await new Promise<void>((done) => { server.close(() => done()); setTimeout(done, 1500).unref(); });
       await world.close();
     },
@@ -45,7 +48,7 @@ export async function startLine(env: Env, options: Omit<WorldOptions, 'env'> & {
 }
 
 if (process.argv[1] && import.meta.url === new URL(`file://${process.argv[1]}`).href) {
-  const line = await startLine(process.env);
+  const line = await startLine(process.env, { guests: process.env.SANDPIT_GUEST_PREP !== '0' });
   process.stdout.write(`the Line is at ${line.url} (${line.world.where})\n`);
   // A new install prints its one-time setup link; the code is good once and for a day.
   if (line.world.db.kvGet('setup.state') === null) process.stdout.write(`grown-up setup: ${line.url}/grown-ups?setup=${newSetupCode(line.world)}\n`);

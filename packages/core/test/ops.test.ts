@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { createOpsLimiter } from '../src/index.js';
+import { createOpsLimiter, tellRateWait } from '../src/index.js';
 
 // A clock that only moves when the limiter sleeps.
 function fakeClock() {
@@ -121,3 +121,57 @@ describe('createOpsLimiter', () => {
     expect(() => createOpsLimiter({ windowMs: 0 })).toThrow();
   });
 });
+
+describe('waiting and room to spare', () => {
+  it('says how long a new caller would wait', async () => {
+    const clock = fakeClock();
+    const limiter = createOpsLimiter({ max: 3, windowMs: 60000, now: clock.now, sleep: clock.sleep });
+    expect(limiter.waitMs()).toBe(0);
+    await limiter.run('checkpoint', async () => undefined);
+    clock.advance(1000);
+    await limiter.run('checkpoint', async () => undefined);
+    clock.advance(1000);
+    expect(limiter.waitMs()).toBe(0);
+    await limiter.run('fork', async () => undefined);
+    // Full: the next one starts when the oldest leaves the window.
+    expect(limiter.waitMs()).toBe(58000);
+    clock.advance(57000);
+    expect(limiter.waitMs()).toBe(1000);
+    clock.advance(1000);
+    expect(limiter.waitMs()).toBe(0);
+  });
+
+  it('tells the child only for a wait of more than two seconds', () => {
+    expect(tellRateWait(0)).toBe(false);
+    expect(tellRateWait(2000)).toBe(false);
+    expect(tellRateWait(2001)).toBe(true);
+  });
+
+  it('room resolves only when a start would leave the spare slots free', async () => {
+    const clock = fakeClock();
+    const limiter = createOpsLimiter({ max: 5, windowMs: 1000, now: clock.now, sleep: clock.sleep });
+    for (let i = 0; i < 3; i += 1) {
+      await limiter.run('checkpoint', async () => undefined);
+      clock.advance(100);
+    }
+    // 3 in the window, 2 to spare wanted: one more start would leave only 1. It waits for the oldest to leave.
+    const t0 = clock.now();
+    await limiter.room(2);
+    expect(clock.now() - t0).toBeGreaterThanOrEqual(700);
+    expect(limiter.stats().inWindow).toBe(2);
+    // With room there is no wait.
+    const sleeps = clock.sleeps.length;
+    await limiter.room(2);
+    expect(clock.sleeps.length).toBe(sleeps);
+    // Waiting for room is not queueing: nothing is counted as having waited.
+    expect(limiter.stats().waited).toBe(0);
+  });
+
+  it('room stops when told to', async () => {
+    const clock = fakeClock();
+    const limiter = createOpsLimiter({ max: 1, windowMs: 1000, now: clock.now, sleep: clock.sleep });
+    await limiter.run('checkpoint', async () => undefined);
+    await expect(limiter.room(0, () => true)).rejects.toThrow('stopped');
+  });
+});
+

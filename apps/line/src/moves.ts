@@ -6,7 +6,7 @@ import { mkdir, readdir, rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import {
   buildReceipt, carry, carrySentence, checkSizes, cleanPhrase, confirmIfBroken, decide as decideJump, dotCheckpoint, dotColor,
-  expandKeep, lastWorking, line, mayDestroy, stepsBack, afterDestroyPlan, planMove, reconcilePlan,
+  expandKeep, lastWorking, line, mayDestroy, stepsBack, afterDestroyPlan, planMove, reconcilePlan, stepText, tellRateWait,
 } from '@sandpit/core';
 import type { ForwardMode, PlanDot, GoBackTarget, JumpDecision, MemoryHit, MoveHow, MoveReceipt, PlaytestVerdict, SayEvent } from '@sandpit/core';
 import { unpackPlayable } from '@sandpit/kit/schema';
@@ -279,6 +279,7 @@ export async function moveLocked(world: World, s: Scope, input: MoveInput, step:
     }
     checkpointId = target.checkpointId;
     const tRestore = Date.now();
+    if (tellRateWait(world.limiter.waitMs())) step(stepText({ kind: 'phase', name: 'rate-wait' }));
     const outcome = await restoreWithRetry(world, working, checkpointId);
     if (outcome === 'gone') {
       // The save is gone from the machine. A dot that was filed comes back from the folder as files.

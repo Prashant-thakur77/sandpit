@@ -262,3 +262,38 @@ describe('with a model but nothing it can do', () => {
     expect(t.world.db.kvGet(`changing:${PIT}`)).toBeNull();
   }, 120_000);
 });
+
+describe('a site the builder may not reach', () => {
+  const GET = "await fetch('https://sounds.example.org/beep.wav');\n";
+  const sites = (): { host: unknown; dotId: unknown; why: unknown; decision: string | null }[] =>
+    t.world.db.approvals().filter((a) => a.kind === 'site').map((a) => {
+      const p = a.payload as Record<string, unknown>;
+      return { host: p.host, dotId: p.dotId, why: p.why, decision: a.decision };
+    });
+
+  it('raises a site request for the grown-up, tells the child, and carries on with the change', async () => {
+    const before = (await game()).hero.jump;
+    quickTurns.push(toBuilder);
+    builderTurns.push(write('tools/get.mjs', GET), cmd('node tools/get.mjs'), write('game.json', await withHero((g) => { g.hero.jump = before + 15; })), cmd('sandpit build'), cmd('sandpit playtest --json'));
+    expect(sites()).toEqual([]);
+    const events = await say('give the cat a tiny chime when it hops');
+    const dot = dotOf(events);
+    expect(dot).toMatchObject({ works: true, path: 'builder' });
+    // On the stand-in the pit's run tool stopped the step: the host is not on its list.
+    expect(sites()).toEqual([{ host: 'sounds.example.org', dotId: dot.id, why: 'the builder tried to reach it', decision: null }]);
+    const asked = events.find((e) => e.type === 'asked');
+    expect(asked).toMatchObject({ type: 'asked', approvalId: t.world.db.approvals().find((a) => a.kind === 'site')?.id });
+    expect(steps(events)).toContain('I need a website I am not allowed to use. I asked your grown-up.');
+    expect((await game()).hero.jump).toBe(before + 15);
+  }, 120_000);
+
+  it('does not ask again for the same site', async () => {
+    const before = (await game()).hero.jump;
+    quickTurns.push(toBuilder);
+    builderTurns.push(cmd('node tools/get.mjs'), write('game.json', await withHero((g) => { g.hero.jump = before + 5; })), cmd('sandpit build'), cmd('sandpit playtest --json'));
+    const events = await say('make that tiny chime a bit brighter');
+    expect(dotOf(events).works).toBe(true);
+    expect(sites()).toHaveLength(1);
+    expect(events.some((e) => e.type === 'asked')).toBe(false);
+  }, 120_000);
+});

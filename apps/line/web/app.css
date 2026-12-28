@@ -27,7 +27,7 @@ b { font-weight: 700; }
 
 .header { display: flex; align-items: center; flex-wrap: wrap; gap: 8px 16px; padding: 12px 0; border-bottom: 2px solid var(--edge); position: relative; }
 .wordmark { font-size: 32px; font-weight: 700; color: var(--ink); text-decoration: none; line-height: 1.2; min-height: 44px; display: inline-flex; align-items: center; }
-.game-name { font-size: 24px; font-weight: 700; }
+.game-name, h1.game-name { font-size: 24px; font-weight: 700; margin: 0; line-height: 1.5; }
 .nav { display: flex; gap: 4px 16px; flex-wrap: wrap; flex-basis: 100%; }
 .nav a { min-height: 44px; display: inline-flex; align-items: center; font-size: 16px; font-weight: 700; padding: 0 4px; }
 .nav a[aria-current="page"] { color: var(--ink); text-decoration-thickness: 3px; }
@@ -258,7 +258,7 @@ html[data-look="sweater"] .dot-current::before, html[data-look="sweater"] .dot-l
 @media (max-width: 767px) {
   .page { padding: 0 16px 24px; }
   .page-child h1, h1 { font-size: 32px; }
-  .wordmark { font-size: 24px; } .game-name { font-size: 20px; }
+  .wordmark { font-size: 24px; } .game-name, h1.game-name, .page-child h1.game-name { font-size: 20px; }
   .look-opt { padding: 0 8px; font-size: 14px; }
   .header { gap: 4px 8px; padding: 8px 0; }
   .opener > p { font-size: 20px; }

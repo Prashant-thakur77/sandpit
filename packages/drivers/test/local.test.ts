@@ -44,6 +44,8 @@ function spyLimiter(): OpsLimiter & { calls: OpKind[] } {
       calls.push(kind);
       return inner.run(kind, fn);
     },
+    waitMs: () => 0,
+    room: async () => {},
     stats: () => inner.stats(),
   };
 }
@@ -473,6 +475,8 @@ describe('local driver: checkpoint, restore, fork', () => {
           await held;
           return fn();
         },
+        waitMs: () => 0,
+        room: async () => {},
         stats: () => limiter.stats(),
       },
     });

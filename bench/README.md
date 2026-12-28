@@ -23,6 +23,8 @@ those files. The rules for every measurement are in [RULES.md](RULES.md), writte
 | `sets/memory-line-captions.json`, `sets/memory-line-truth.json` | Written by `memory-line`: each dot's caption and summary with no sentence, and each dot's sentence apart. |
 | `src/line.ts` | Opens a Line of the bench's own in this process: local driver, local connectors, no model. |
 | `src/paths.ts` | The paths run: each sentence of the two sets is said once to the Line's change loop on its own fresh fork of the clean checkpoint, and what became of it is one line. |
+| `sets/memory-line-looks.json` | Written by `memory-looks`: what each dot of the memory line looks like on screen, made from that dot's `game.json` alone. This is the one file the writer of the go-back phrases sees. |
+| `src/looks.ts` | `describeState`: a plain description of one version from its `game.json` (the hero's shape, colour and size, the sky and the ground, how many things of which kind, the words the game shows, how it is won). It reads no sentence, summary or caption. |
 | `src/memory-line.ts` | Makes one line of 40 working dots by the rule path alone and keeps it on disk for the memory run. |
 | `src/memory.ts` | The memory run: each go-back phrase is searched on the kept line three ways through the Line's own search, one line each. |
 | `src/report.ts` | Prints the tables of `tables.ts` for whatever evidence files exist, each headed by where it ran. |
@@ -77,6 +79,10 @@ pnpm --filter @sandpit/bench paths
 
 # The line the memory run searches: 40 working dots, kept in .sandpit/bench/memory-line/.
 pnpm --filter @sandpit/bench memory-line
+
+# What each of those dots looks like on screen, from its game.json alone. The go-back phrases
+# are written from this file by a writer that sees nothing else.
+pnpm --filter @sandpit/bench memory-looks
 
 # The go-back phrases, searched three ways on that line. A phrases file is a list of
 # { "id", "text", "dot" }; even numbers in order of arrival tune, odd numbers are reported.

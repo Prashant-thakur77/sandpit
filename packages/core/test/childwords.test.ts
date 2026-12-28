@@ -35,7 +35,7 @@ describe('childwords B19: every row of the step table', () => {
     [{ kind: 'tool', name: 'run', arg: 'rm -rf .' }, "I can't do that here. I am trying another way."],
     [{ kind: 'tool', name: 'write_file', arg: 'game.json', refused: true }, "I can't do that here. I am trying another way."],
     [{ kind: 'tool', name: 'delete_file', arg: 'game.json' }, "I can't do that here. I am trying another way."],
-    [{ kind: 'phase', name: 'rate-wait' }, 'Hold on. I am saving a lot right now.'],
+    [{ kind: 'phase', name: 'rate-wait' }, 'Lots of saving going on. One moment.'],
     [{ kind: 'phase', name: 'd-checkpoint' }, 'Saved. That is a new dot.'],
     [{ kind: 'phase', name: 'takeover' }, 'That did not work. I am trying a bigger fix.'],
     [{ kind: 'phase', name: 'something-else' }, 'I am looking around.'],

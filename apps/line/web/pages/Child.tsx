@@ -51,7 +51,7 @@ export function ChildPage() {
   const cover = s.moving ?? (fallen ? C.gameFell : cur && !cur.works ? C.gameBroken : undefined);
 
   return (
-    <Shell child line={line} gameName={line?.game?.name} badge={<WhereBadge where={line?.where} />} title={line?.game?.name} foot={C.footer}>
+    <Shell child line={line} gameName={line?.game?.name ?? C.gameTitle} nameIsHeading badge={<WhereBadge where={line?.where} />} title={line?.game?.name} foot={C.footer}>
       <section className="opener" aria-label="Where we left off">
         <p>{opener}{s.speaking ? <span className="speaking"> {C.speaking}</span> : null}</p>
         <div className="row">

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
-  NIGHT_SKIPS, RUN_CAP_MS, blockedHost, buildCard, buildNote, buildSweaterCard, ideaReason, keepPlan, localDate, nightBudget, nightText, offerExpired, pickIdeas,
+  NIGHT_SKIPS, RUN_CAP_MS, allowList, blockedHost, blockedMessage, hostOf, hostsNamed, notAllowed, siteAsk, buildCard, buildNote, buildSweaterCard, ideaReason, keepPlan, localDate, nightBudget, nightText, offerExpired, pickIdeas,
   shouldRun, sitesView, stopEarly, toArchive,
 } from '../src/index.js';
 import type { NightState } from '../src/index.js';
@@ -136,6 +136,27 @@ describe('weekly cards', () => {
 });
 
 describe('sites', () => {
+  it('the stand-in list: which host a step would reach, and whether it is allowed', () => {
+    expect(allowList(undefined)).toBeNull();
+    expect(allowList('registry.npmjs.org, Fonts.Example.com ,')).toEqual(['registry.npmjs.org', 'fonts.example.com']);
+    expect(hostOf('https://Packages.Example.com/npm/')).toBe('packages.example.com');
+    expect(hostOf('not a url')).toBeNull();
+    expect(hostsNamed("await fetch('https://cdn.example.org/a.wav'); fetch(`http://cdn.example.org/b`); fetch('https://fonts.example.com')")).toEqual(['cdn.example.org', 'fonts.example.com']);
+    expect(notAllowed(['registry.npmjs.org'], ['registry.npmjs.org'])).toBeNull();
+    expect(notAllowed(['registry.npmjs.org', 'cdn.example.org'], ['registry.npmjs.org'])).toBe('cdn.example.org');
+    expect(notAllowed(['localhost', '127.0.0.1'], [])).toBeNull();
+    // What the stand-in prints for a stopped step is read back as the same host.
+    expect(blockedHost(blockedMessage('cdn.example.org'))).toBe('cdn.example.org');
+  });
+
+  it('asks the grown-up once a host, and never for a name that is not a host', () => {
+    expect(siteAsk('cdn.example.org', [])).toBe('ask');
+    expect(siteAsk('CDN.example.org', [{ kind: 'site', payload: { host: 'cdn.example.org' } }])).toBe('already-asked');
+    expect(siteAsk('cdn.example.org', [{ kind: 'publish', payload: { host: 'cdn.example.org' } }])).toBe('ask');
+    expect(siteAsk('localhost', [])).toBe('not-a-host');
+    expect(siteAsk('10.0.0.1', [])).toBe('not-a-host');
+  });
+
   it('finds the host a blocked step wanted', () => {
     expect(blockedHost('npm ERR! getaddrinfo ENOTFOUND fonts.example.com')).toBe('fonts.example.com');
     expect(blockedHost('curl: (6) Could not resolve host: cdn.example.org')).toBe('cdn.example.org');

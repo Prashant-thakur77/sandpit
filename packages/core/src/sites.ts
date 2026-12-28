@@ -18,6 +18,55 @@ export function blockedHost(stderr: string): string | null {
   return null;
 }
 
+/** The registry a pit installs packages from when no other one is set. */
+export const DEFAULT_REGISTRY_HOST = 'registry.npmjs.org';
+
+/**
+ * The laptop stand-in has no egress policy, so the pit's `run` tool checks hosts against a list
+ * (SANDPIT_ALLOWED_HOSTS, names with commas between them). Null when no list is set: nothing is checked.
+ */
+export function allowList(value: string | undefined): string[] | null {
+  if (value === undefined) return null;
+  return value.split(',').map((h) => h.trim().toLowerCase()).filter((h) => h !== '');
+}
+
+/** The host of a URL, in small letters, or null when the text is not a URL with a host. */
+export function hostOf(url: string): string | null {
+  const m = /^https?:\/\/([a-z0-9.-]+)/iu.exec(url.trim());
+  return m?.[1] ? m[1].toLowerCase().replace(/\.$/u, '') : null;
+}
+
+/** The hosts a script names in `http://` and `https://` addresses, each once, in order. */
+export function hostsNamed(source: string): string[] {
+  const out: string[] = [];
+  for (const m of source.matchAll(/https?:\/\/([a-z0-9.-]+)/giu)) {
+    const host = (m[1] ?? '').toLowerCase().replace(/\.$/u, '');
+    if (host !== '' && !out.includes(host)) out.push(host);
+  }
+  return out;
+}
+
+/** The first of the hosts that is not on the list, or null. A host on the list allows its own name and nothing else. */
+export function notAllowed(hosts: readonly string[], allowed: readonly string[]): string | null {
+  return hosts.find((h) => h !== 'localhost' && !/^[0-9.]+$/u.test(h) && !allowed.includes(h)) ?? null;
+}
+
+/** What a blocked request prints, so the stand-in fails a step the same way a blocked one fails. */
+export function blockedMessage(host: string): string {
+  return `request to https://${host}/ failed, reason: getaddrinfo ENOTFOUND ${host}`;
+}
+
+/**
+ * Whether a blocked host is put to the grown-up. One request a host: a host that was asked about
+ * before, whatever the answer, is not asked about again. A name `validHost` refuses is never raised.
+ */
+export function siteAsk(host: string, approvals: readonly Pick<SiteApproval, 'kind' | 'payload'>[]): 'ask' | 'already-asked' | 'not-a-host' {
+  const h = host.toLowerCase();
+  if (!validHost(h)) return 'not-a-host';
+  const asked = approvals.some((a) => a.kind === 'site' && typeof a.payload === 'object' && String(a.payload.host ?? '').toLowerCase() === h);
+  return asked ? 'already-asked' : 'ask';
+}
+
 export const BASE_SITES: readonly string[] = ['package registries', 'the Sprites gateway'];
 export const SITE_STALE_MS = 7 * 24 * 60 * 60 * 1000;
 export type SiteStatus = 'waiting' | 'no' | 'approved-not-applied' | 'not-applied' | 'applied';

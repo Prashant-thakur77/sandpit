@@ -8,7 +8,7 @@ export { changeLocked, fileDot, say } from './change.js';
 export type { Emit, SayInput } from './change.js';
 export { move, moveLocked, memoryLook, reconcile, MoveError } from './moves.js';
 export type { MoveInput } from './moves.js';
-export { tryStart, wreck, twinRecover, reset, resetIdle, runWreck, scriptedWrecks, look, SAMPLE_SENTENCES, GUEST_FORKS, TWIN, LOOK, GuestError } from './guest.js';
+export { prepareGuests, stopGuestPrep, tryStart, wreck, twinRecover, reset, resetIdle, runWreck, scriptedWrecks, look, SAMPLE_SENTENCES, GUEST_FORKS, TWIN, LOOK, GuestError } from './guest.js';
 export { resolveScope, lineView, lineDots, currentDot, playtest } from './scope.js';
 export type { Scope, LineView } from './scope.js';
 export { bothWays, keepPair, keepNeither, tidyPairs } from './both.js';

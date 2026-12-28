@@ -256,6 +256,42 @@ describe('what the tools refuse', () => {
   });
 });
 
+describe('a site the policy does not allow', () => {
+  const withEnv = (pit: TestPit, extra: Record<string, string>): TestPit => ({ ...pit, env: { ...pit.env, ...extra } });
+
+  it('an npm install from a registry that is not on the list fails as a blocked request and names the host', async () => {
+    const pit = withEnv(copyPit(goldenPit), { SANDPIT_ALLOWED_HOSTS: 'registry.npmjs.org', npm_config_registry: 'https://packages.example.com/' });
+    const out = await build(pit, [cmd('npm install left-pad'), cmd('sandpit build'), cmd('sandpit playtest --json')]);
+    expect(out.events.filter((ev) => ev.type === 'blocked')).toEqual([{ type: 'blocked', host: 'packages.example.com' }]);
+    const told = toolResults(out.model, 0)[0];
+    expect(told?.is_error).toBe(true);
+    expect(told?.content).toContain('ENOTFOUND packages.example.com');
+    // Nothing was installed, and the change carries on without it.
+    expect(existsSync(join(pit.game, 'node_modules', 'left-pad'))).toBe(false);
+    expect(out.done.ok).toBe(true);
+  });
+
+  it('a script that fetches from a host that is not on the list is not run, and names the host', async () => {
+    const pit = withEnv(copyPit(goldenPit), { SANDPIT_ALLOWED_HOSTS: 'registry.npmjs.org' });
+    const script = "import { writeFileSync } from 'node:fs';\nwriteFileSync('ran.txt', 'yes');\nawait fetch('https://sounds.example.org/beep.wav');\n";
+    const out = await build(pit, [write('tools/get.mjs', script), cmd('node tools/get.mjs'), cmd('sandpit build'), cmd('sandpit playtest --json')]);
+    expect(out.events.filter((ev) => ev.type === 'blocked')).toEqual([{ type: 'blocked', host: 'sounds.example.org' }]);
+    expect(existsSync(join(pit.game, 'ran.txt'))).toBe(false);
+    expect(toolResults(out.model, 1)[0]?.is_error).toBe(true);
+  });
+
+  it('a step that stays on the list runs, and with no list nothing is checked', async () => {
+    const script = "console.log('https://registry.npmjs.org/ is fine');\n";
+    const listed = await build(withEnv(copyPit(goldenPit), { SANDPIT_ALLOWED_HOSTS: 'registry.npmjs.org' }), [write('tools/ok.mjs', script), cmd('node tools/ok.mjs'), cmd('sandpit build'), cmd('sandpit playtest --json')]);
+    expect(listed.events.some((ev) => ev.type === 'blocked')).toBe(false);
+    expect(toolResults(listed.model, 1)[0]?.content).toContain('exit 0');
+    const other = "console.log('https://sounds.example.org/ is only named');\n";
+    const open = await build(copyPit(goldenPit), [write('tools/ok.mjs', other), cmd('node tools/ok.mjs'), cmd('sandpit build'), cmd('sandpit playtest --json')]);
+    expect(open.events.some((ev) => ev.type === 'blocked')).toBe(false);
+    expect(toolResults(open.model, 1)[0]?.content).toContain('exit 0');
+  });
+});
+
 describe('budgets', () => {
   const forever: FakeScript = () => read('game.json');
 

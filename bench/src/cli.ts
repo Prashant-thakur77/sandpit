@@ -4,6 +4,7 @@
 //   tsx src/cli.ts timings [--n 100]
 //   tsx src/cli.ts paths
 //   tsx src/cli.ts memory-line
+//   tsx src/cli.ts memory-looks
 //   tsx src/cli.ts memory --phrases <file> [--origin outside]
 //   tsx src/cli.ts report
 // paths, memory-line and memory run a Line of their own on the laptop stand-in with no model,
@@ -18,10 +19,11 @@ import type { SpriteDriver } from '@sandpit/drivers';
 import { runControls } from './controls.js';
 import { existsSync, rmSync } from 'node:fs';
 import { isAbsolute, join, resolve } from 'node:path';
-import { resolveScope } from '../../apps/line/src/scope.js';
+import { lineDots, resolveScope } from '../../apps/line/src/scope.js';
 import { REPO_ROOT, createEvidenceWriter, rulesAreCommitted } from './evidence.js';
 import { alreadyRun, lineDataDir, needPitBundle, openBenchLine, readJson } from './line.js';
 import { MEMORY_FILE, readPhrases, runMemory } from './memory.js';
+import { exportLooks, looksOf, sameLooks } from './looks.js';
 import { MEMORY_LINE_DOTS, buildMemoryLine, exportMemoryLine } from './memory-line.js';
 import { PATHS_FILE, checkSet, runPaths } from './paths.js';
 import type { SentenceSet } from './paths.js';
@@ -101,6 +103,36 @@ async function memoryLine(): Promise<number> {
   }
 }
 
+/**
+ * Writes what each dot of the kept memory line looks like, from the game.json in that dot's own
+ * checkpoint. No sentence, summary or caption is read: the dots are named by id alone.
+ */
+async function memoryLooks(): Promise<number> {
+  const dataDir = lineDataDir(MEMORY_LINE);
+  if (!existsSync(join(dataDir, 'line.db'))) {
+    console.error(`no memory line at ${dataDir}: run "memory-line" first`);
+    return 2;
+  }
+  const wanted = readJson<{ dot: number }[]>(join(SETS, 'memory-line-captions.json')).map((d) => d.dot);
+  const world = openBenchLine({ dataDir });
+  try {
+    const scope = resolveScope(world, 'me');
+    if (!scope) throw new Error('the memory line has no game');
+    const byId = new Map(lineDots(world, scope).map((d) => [d.id, { id: d.id, holderSprite: d.holderSprite, checkpointId: d.checkpointId }]));
+    const missing = wanted.filter((id) => !byId.has(id));
+    if (missing.length > 0) throw new Error(`the kept line has no dot ${missing.join(', ')}: it is not the line the captions file was written from`);
+    const looks = looksOf(dataDir, wanted.map((id) => byId.get(id)!));
+    const out = join(SETS, 'memory-line-looks.json');
+    exportLooks(looks, out);
+    const same = sameLooks(looks);
+    console.log(`wrote what ${looks.length} dots look like to ${out} (${STAND_IN}; from each dot's game.json alone)`);
+    console.log(`dots that look the same as an earlier dot: ${same.length}${same.length > 0 ? ` (${same.map((s) => `${s.dot} as ${s.sameAs}`).join(', ')})` : ''}`);
+    return 0;
+  } finally {
+    await world.close();
+  }
+}
+
 async function memory(args: readonly string[]): Promise<number> {
   const given = flag(args, 'phrases');
   if (!given) {
@@ -144,9 +176,9 @@ async function main(): Promise<number> {
     process.stdout.write(await report());
     return 0;
   }
-  const own = command === 'paths' || command === 'memory-line' || command === 'memory';
+  const own = command === 'paths' || command === 'memory-line' || command === 'memory-looks' || command === 'memory';
   if (!own && command !== 'wrecks' && command !== 'controls' && command !== 'timings') {
-    console.error('usage: cli.ts wrecks|controls|timings|paths|memory-line|memory|report [--origin scripted] [--only <id>] [--runs 3] [--n 100] [--phrases <file>]');
+    console.error('usage: cli.ts wrecks|controls|timings|paths|memory-line|memory-looks|memory|report [--origin scripted] [--only <id>] [--runs 3] [--n 100] [--phrases <file>]');
     return 2;
   }
   const rules = await rulesAreCommitted();
@@ -156,6 +188,7 @@ async function main(): Promise<number> {
   }
   if (command === 'paths') return paths();
   if (command === 'memory-line') return memoryLine();
+  if (command === 'memory-looks') return memoryLooks();
   if (command === 'memory') return memory(args);
 
   const dataDir = benchDataDir(process.env);

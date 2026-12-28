@@ -1,5 +1,5 @@
 // @sandpit/core: pure decision code and shared types. Plain code decides; the model reads and explains.
-export { createOpsLimiter } from './ops.js';
+export { createOpsLimiter, tellRateWait, RATE_WAIT_TELL_MS, GUEST_PREP_SPARE } from './ops.js';
 export type { OpKind, OpsLimiter, OpsLimiterOptions, OpsStats } from './ops.js';
 
 export * from './types.js';

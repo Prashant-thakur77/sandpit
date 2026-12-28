@@ -17,7 +17,7 @@ export interface PitState { game: unknown; hasRules: boolean; head: string | nul
 export interface PitHealth { ok: boolean; bootId: string; kit: string | null; game: string | null }
 export interface ApplyAnswer { ok: boolean; errors?: string[]; code?: string; buildMs: number; commit?: string | null }
 export interface BuildDone { type: 'done'; ok: boolean; turns: number; seconds: number; usd: number; summary: string; reason?: string; measured?: boolean }
-export type BuildEvent = { type: 'step'; text: string } | { type: 'tool'; name: string; ms: number } | BuildDone;
+export type BuildEvent = { type: 'step'; text: string } | { type: 'tool'; name: string; ms: number } | { type: 'blocked'; host: string } | BuildDone;
 
 export interface Pit {
   url(sprite: string): string;

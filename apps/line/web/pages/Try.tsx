@@ -13,8 +13,8 @@ import { A } from '../copy/adult';
 import { C } from '../copy/child';
 import { isWorking, lastWorkingBefore } from '../lineState';
 import { useSession } from '../session';
-import { NO_NOTE, noteAfterLine, noteAfterMove } from '../tryState';
-import type { WreckNote } from '../tryState';
+import { NO_NOTE, noteAfterLine, noteAfterMove, tryIntro } from '../tryState';
+import type { GuestWhere, WreckNote } from '../tryState';
 import { Badge, Button, Calm, Link, Shell, Tabs, useApp } from '../ui';
 import { ReplayPlayer } from './Replay';
 
@@ -57,8 +57,12 @@ export function TryPage() {
   const working = isWorking(line);
   const castle = useCastle(working, calm);
   const backTo = lastWorkingBefore(dots, cur, fallen);
-  const state = start?.state ?? (start ? (start.live ? 'live' : 'recording') : undefined);
-  const badge = state === 'live' ? A.badgeLive : state === 'stand-in' ? A.badgeStandIn : state === 'recording' ? A.badgeRecording : null;
+  // Where the guest machines are is asked before the visit starts, so the start screen says the right thing.
+  const [where, setWhere] = useState<GuestWhere>(null);
+  useEffect(() => { get<{ state?: string }>('/api/try/state').then((r) => { if (r.state === 'live' || r.state === 'recording' || r.state === 'stand-in') setWhere(r.state); }, () => {}); }, []);
+  const state: GuestWhere = start?.state === 'live' || start?.state === 'recording' || start?.state === 'stand-in' ? start.state : start ? (start.live ? 'live' : 'recording') : where;
+  const intro = tryIntro(state);
+  const badge = intro.badge;
 
   const begin = useCallback(async (visitorId?: string): Promise<void> => {
     setStartErr(null);
@@ -197,8 +201,8 @@ export function TryPage() {
           <h1>{A.tryHead}</h1>
           {phase === 'start' || phase === 'loading' ? (
             <>
-              {A.tryLines.map((l) => <p key={l}>{l}</p>)}
-              <p className="soft">A child's own computer with an agent on it. Every sentence is a save point of the whole machine.</p>
+              {intro.lines.map((l) => <p key={l}>{l}</p>)}
+              {intro.soft ? <p className="soft">{intro.soft}</p> : null}
               <Button kind="primary" className="btn-big" busy={phase === 'loading'} disabled={phase === 'loading'} onClick={() => { setPhase('loading'); void begin(); }}>{A.tryButton}</Button>
               {phase === 'loading' ? <p role="status">{A.tryLoading}</p> : null}
               {start?.counts ? <p className="soft">{A.visits(start.counts.live, start.counts.recording)}</p> : null}
@@ -239,7 +243,7 @@ export function TryPage() {
   const noChanges = left !== null && left.changes <= 0;
   const cover = s.moving ?? (fallen || (cur && !cur.works) ? A.wrecked : undefined);
   return (
-    <Shell title={A.tryHead} line={line} guest gameName={line?.game?.name} badge={headBadge}>
+    <Shell title={A.tryHead} line={line} guest gameName={line?.game?.name ?? A.sampleGame} nameIsHeading badge={headBadge}>
       <div className="try-top">
         <p className="left" role="timer" aria-label={A.leftLabel}>{left ? A.left(left.changes, left.wrecks, left.seconds) : ''}</p>
         <Button onClick={() => { void finish(); }}>{A.done}</Button>

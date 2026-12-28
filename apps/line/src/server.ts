@@ -138,6 +138,12 @@ export function createApp(world: World): Hono {
     return c.json(await twinRecover(world, s));
   });
 
+  // Where the guest machines are, asked by the start screen before any visit: real ones, a recording, or the laptop stand-in.
+  app.get('/api/try/state', (c) => {
+    const state = guestState(world);
+    return c.json({ state, live: state === 'live', where: world.where });
+  });
+
   app.post('/api/try/start', async (c) => {
     const b = await body(c);
     const asked = typeof b.visitorId === 'string' && /^[0-9a-f]{32}$/u.test(b.visitorId) ? b.visitorId : visitorOf(c);

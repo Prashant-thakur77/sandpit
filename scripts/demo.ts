@@ -1,15 +1,27 @@
 // The offline demo (contracts section 9): a scripted session on the laptop stand-in, with no account and no network.
-// Says the 8 sample sentences, wrecks everything, pulls the line back, goes back by memory, and prints each receipt.
-// `--once` exits after the script; without it the Line stays up at http://localhost:8787 with that line loaded.
+// Says the 8 sample sentences, wrecks everything, pulls the line back, goes back by memory, parks an idea,
+// runs the night shift on a copy and reads the morning offer, and prints each receipt.
+// `--once` exits after the script; without it the Line stays up with that line loaded, at http://localhost:8787
+// or at the port named by SANDPIT_PORT.
 import { existsSync, mkdirSync, rmSync } from 'node:fs';
 import { join, resolve } from 'node:path';
-import { SAMPLE_SENTENCES, lineView, playtest, prepareBuilds, receiptLines, repoRoot, resolveScope, runWreck, scriptedWrecks, startLine } from '../apps/line/src/index.js';
+import { SAMPLE_SENTENCES, lineView, playtest, prepareBuilds, prepareGuests, receiptLines, repoRoot, resolveScope, runJob, runWreck, scriptedWrecks, startLine } from '../apps/line/src/index.js';
 import type { MoveReceipt, RunningLine, SayEvent } from '../apps/line/src/index.js';
 
 export interface DemoDot { sentence: string; works: boolean; path: string | null; gameSha: string | null }
-export interface DemoResult { ok: boolean; failures: string[]; dots: DemoDot[]; seconds: number; line: RunningLine }
+export interface DemoResult { ok: boolean; failures: string[]; dots: DemoDot[]; /** The ideas the night shift tried that wait for keep or bin. */ offers: DemoDot[]; seconds: number; line: RunningLine }
 
 const DEMO_SENTENCES = SAMPLE_SENTENCES.slice(0, 8);
+/** The idea parked for the night: a sample sentence the script has not said, handled by the rule path. */
+const NIGHT_IDEA = SAMPLE_SENTENCES[8] ?? 'make the sky dark blue';
+
+/** The port the demo listens on: the one given, else SANDPIT_PORT when it names a port, else 8787. */
+export function demoPort(given: number | undefined, env: Record<string, string | undefined>): number {
+  if (given !== undefined) return given;
+  const named = (env.SANDPIT_PORT ?? '').trim();
+  const port = /^\d{1,5}$/u.test(named) ? Number(named) : NaN;
+  return Number.isInteger(port) && port <= 65535 ? port : 8787;
+}
 
 async function sayOver(url: string, text: string): Promise<SayEvent[]> {
   const res = await fetch(`${url}/api/say`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ scope: 'me', text }) });
@@ -18,7 +30,7 @@ async function sayOver(url: string, text: string): Promise<SayEvent[]> {
 }
 
 /** Runs the scripted session. The data lives in `<dataRoot>/demo` and is made new on every run. */
-export async function runDemo(options: { dataRoot?: string; port?: number; print?: (line: string) => void; env?: Record<string, string | undefined> } = {}): Promise<DemoResult> {
+export async function runDemo(options: { dataRoot?: string; port?: number; print?: (line: string) => void; env?: Record<string, string | undefined>; /** Make the guest machines once the script is done. */ guests?: boolean } = {}): Promise<DemoResult> {
   const t0 = Date.now();
   const print = options.print ?? ((text: string) => { process.stdout.write(`${text}\n`); });
   const repoDir = repoRoot();
@@ -30,8 +42,9 @@ export async function runDemo(options: { dataRoot?: string; port?: number; print
 
   const failures: string[] = [];
   const expect = (ok: boolean, what: string): void => { if (!ok) { failures.push(what); print(`FAILED: ${what}`); } };
-  const env = { ...(options.env ?? {}), SANDPIT_DRIVER: 'local', SANDPIT_CONNECTORS: 'local', SANDPIT_DATA: dataDir, SANDPIT_ALIAS: 'sample', SANDPIT_PORT: String(options.port ?? 8787) };
-  const line = await startLine(env, { port: options.port ?? 8787 });
+  const port = demoPort(options.port, { SANDPIT_PORT: options.env?.SANDPIT_PORT ?? process.env.SANDPIT_PORT });
+  const env = { ...(options.env ?? {}), SANDPIT_DRIVER: 'local', SANDPIT_CONNECTORS: 'local', SANDPIT_DATA: dataDir, SANDPIT_ALIAS: 'sample', SANDPIT_PORT: String(port) };
+  const line = await startLine(env, { port });
   const { world } = line;
   print(`the Line is up at ${line.url} with pit-sample (${world.where})`);
   if (!existsSync(join(dataDir, 'sprites', 'pit-sample'))) expect(false, 'pit-sample was not made');
@@ -112,19 +125,46 @@ export async function runDemo(options: { dataRoot?: string; port?: number; print
     expect(receipt.verdict.works, 'the game does not play after the memory go-back');
   } else expect(false, `memory found nothing to go back to: ${JSON.stringify(events.filter((e) => e.type !== 'heard'))}`);
 
+  // Park an idea, run the night shift, read the morning offer. The idea is tried on a copy; the child's machine is not touched.
+  const parkedSaid = await sayOver(line.url, `do this later: ${NIGHT_IDEA}`);
+  expect(parkedSaid.some((e) => e.type === 'parked'), `"${NIGHT_IDEA}" was not parked`);
+  const shaBefore = (await world.pit.state(me.sprite)).files.find((f) => f.path === 'game.json')?.sha256;
+  const bootBefore = await world.driver.bootId(me.sprite);
+  const night = await runJob(world, 'night', { force: true });
+  const tried = (night.ideas as { works: boolean; path: string | null }[] | undefined) ?? [];
+  expect(night.ok && tried.length === 1 && tried[0]?.works === true, `the night run did not try the idea: ${JSON.stringify(night)}`);
+  expect(tried[0]?.path === 'rule', 'the night idea was not handled by the rule path');
+  print(`night: tried "${NIGHT_IDEA}" on ${String(night.fork ?? 'no copy')} (${night.where}): ${tried[0]?.works ? 'works' : 'does not work'}, ${tried[0]?.path ?? 'none'}`);
+  const shaAfter = (await world.pit.state(me.sprite)).files.find((f) => f.path === 'game.json')?.sha256;
+  expect(shaBefore !== undefined && shaAfter === shaBefore && (await world.driver.bootId(me.sprite)) === bootBefore, 'the night run changed the game on the child machine');
+
   const after = await lineView(world, resolveScope(world, 'me') ?? me);
-  const dots: DemoDot[] = after.dots.map((d) => ({ sentence: d.sentence, works: d.works, path: d.path, gameSha: d.gameSha }));
+  const offer = after.offers.find((o) => o.sentence === NIGHT_IDEA);
+  const offered = offer ? after.dots.find((d) => d.id === offer.nightDot) : undefined;
+  expect(offer !== undefined && offered?.works === true, 'the morning offer is not on the line');
+  if (offer) {
+    const played = await fetch(`${line.url}/pit/me-b/game/?idea=${offer.nightDot}`);
+    print(`morning offer: "${offer.sentence}" as dot ${offer.nightDot}; keep or bin; the copy's game page answers ${played.status}`);
+    expect(played.status === 200, `the copy that holds the idea answered ${played.status}`);
+    expect(!offer.gameMovedOn, 'the offer says the game has moved on');
+  }
+  const asDemo = (d: (typeof after.dots)[number]): DemoDot => ({ sentence: d.sentence, works: d.works, path: d.path, gameSha: d.gameSha });
+  const nightIds = new Set(after.offers.map((o) => o.nightDot));
+  const dots: DemoDot[] = after.dots.filter((d) => !nightIds.has(d.id)).map(asDemo);
+  const offers: DemoDot[] = after.dots.filter((d) => nightIds.has(d.id)).map(asDemo);
   print('the line:');
-  for (const d of after.dots) print(`  ${d.isCurrent ? '>' : ' '} dot ${d.id} ${d.works ? 'works' : 'broken'} ${d.gameSha?.slice(0, 12) ?? '-'} "${d.sentence}"`);
+  for (const d of after.dots.filter((x) => !nightIds.has(x.id))) print(`  ${d.isCurrent ? '>' : ' '} dot ${d.id} ${d.works ? 'works' : 'broken'} ${d.gameSha?.slice(0, 12) ?? '-'} "${d.sentence}"`);
   const seconds = (Date.now() - t0) / 1000;
   print(`${failures.length === 0 ? 'demo passed' : `demo FAILED (${failures.length})`} in ${seconds.toFixed(1)}s`);
   expect(seconds < 60, 'the demo took 60 seconds or more');
-  return { ok: failures.length === 0, failures, dots, seconds, line };
+  // The scripted burst is over: the guest machines are made now, behind anything else that is asked for.
+  if (options.guests === true) void prepareGuests(world).catch(() => undefined);
+  return { ok: failures.length === 0, failures, dots, offers, seconds, line };
 }
 
 if (process.argv[1] && import.meta.url === new URL(`file://${process.argv[1]}`).href) {
   const once = process.argv.includes('--once');
-  const result = await runDemo(once ? { port: 0 } : {}).catch((err: unknown) => {
+  const result = await runDemo(once ? { port: 0 } : { guests: process.env.SANDPIT_GUEST_PREP !== '0' }).catch((err: unknown) => {
     process.stderr.write(`demo: ${err instanceof Error ? err.message : 'failed'}\n`);
     process.exit(1);
   });

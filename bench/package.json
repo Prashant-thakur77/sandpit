@@ -11,6 +11,7 @@
     "timings": "tsx src/cli.ts timings",
     "paths": "tsx src/cli.ts paths",
     "memory-line": "tsx src/cli.ts memory-line",
+    "memory-looks": "tsx src/cli.ts memory-looks",
     "memory": "tsx src/cli.ts memory",
     "report": "tsx src/cli.ts report"
   },

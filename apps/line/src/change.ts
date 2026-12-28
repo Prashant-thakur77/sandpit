@@ -4,7 +4,7 @@ import {
   FILTER_HEARD_TEXT, MAX_OPS_MODEL, acceptWord, actText, activeOrder, afterModel, budgetFor, causeOfSchemaErrors, causeOfVerdict, checkFilter, checkPatch,
   consentAllows, cost, createMeter, deletePreCheckpoint, dotCheckpoint, dotColor, errorText, filterOk, guestMay, guestSentence, isBig, isLooksChange,
   lastWorkingBefore, line, parseQuickAnswer, preCheckpoint, publishAsk, quickPrompt, readBack, reviewFor, rulePath, sameGame, shouldFire, shouldGoBack,
-  sortAs, sortSentence, sorterPrompt, stepText, summarise, viewDots,
+  siteAsk, sortAs, sortSentence, sorterPrompt, stepText, summarise, tellRateWait, viewDots,
 } from '@sandpit/core';
 import type {
   Category, ChangePath, DotKind, ErrorCause, Game, JsonPatch, Meter, OrderKey, OrderRow, PendingChange, PlaytestVerdict, RuleResult, SayEvent, SortCtx, SortResult,
@@ -85,6 +85,11 @@ export async function fileDot(world: World, s: Scope, dot: DotFull, playable: Ui
   world.db.kvSet(`filing:${dot.id}`, JSON.stringify(record));
 }
 
+/** Says so when the next save has to queue for more than two seconds, so the wait is never blank. */
+export function tellWait(world: World, step: (text: string) => void): void {
+  if (tellRateWait(world.limiter.waitMs())) step(stepText({ kind: 'phase', name: 'rate-wait' }));
+}
+
 export async function checkpointWithRetry(world: World, sprite: string, id: string, comment: string, tries: number): Promise<boolean> {
   for (let i = 0; i < tries; i += 1) {
     try {
@@ -148,6 +153,8 @@ export interface BuildInput {
   /** What the builder is told, when it is not the sentence alone. */
   builderSentence?: string;
   step: (text: string) => void;
+  /** A builder step could not reach a host the policy does not allow. */
+  onBlocked?: (host: string) => void;
   spend: Spend;
 }
 
@@ -169,7 +176,10 @@ export async function buildOn(world: World, input: BuildInput): Promise<BuildRes
   let failure: ErrorCause | null = null;
 
   const builder = async (): Promise<void> => {
-    const done = await pit.build(sprite, { sentence: (input.builderSentence ?? sentence).slice(0, 200), dotId, budget: spend.meter.left(), notebookWords: input.words }, (ev) => { if (ev.type === 'step') step(ev.text); });
+    const done = await pit.build(sprite, { sentence: (input.builderSentence ?? sentence).slice(0, 200), dotId, budget: spend.meter.left(), notebookWords: input.words }, (ev) => {
+      if (ev.type === 'step') step(ev.text);
+      else if (ev.type === 'blocked' && typeof ev.host === 'string') input.onBlocked?.(ev.host);
+    });
     for (let i = 0; i < done.turns; i += 1) spend.meter.turn(done.seconds / Math.max(1, done.turns), done.usd / Math.max(1, done.turns));
     if (done.measured === false) spend.measured = false;
     if (!done.ok) {
@@ -275,8 +285,26 @@ export async function saveDot(world: World, s: Scope, spec: DotSpec): Promise<Do
   });
 }
 
+/**
+ * Raises a `site` request for a host a builder step was blocked from (grown-ups.md 2.5), once a host.
+ * The child is told; the change carries on without the site or fails as it would.
+ */
+export function askSite(world: World, s: Scope, host: string, dotId: number, step: (text: string) => void, emit: Emit): number | null {
+  if (siteAsk(host, world.db.approvals()) !== 'ask') return null;
+  const approvalId = world.db.insertApproval({ kind: 'site', payload: { host: host.toLowerCase(), dotId, why: 'the builder tried to reach it' }, at: world.now(), gameId: s.game.id });
+  emit({ type: 'asked', approvalId });
+  step(line('site-asked'));
+  return approvalId;
+}
+
 export interface ChangePlan { state: PitState; game: Game; rule: RuleResult | null; quick?: QuickTry; spend: Spend; drawings: string[] }
-export interface ChangeOpts { kind?: DotKind; keepPre?: boolean; plan?: ChangePlan }
+export interface ChangeOpts {
+  kind?: DotKind; keepPre?: boolean; plan?: ChangePlan;
+  /** False when setup builds a sample line: no save is taken before the change, and a failed one goes back to the dot before it. */
+  pre?: boolean;
+  /** Awaited before each save. Setup waits here until the limiter has room to spare. */
+  beforeSave?: () => Promise<void>;
+}
 export interface ChangeResult { dot: DotFull | null; error?: string; plan?: ChangePlan; patch?: JsonPatch | null }
 
 /**
@@ -338,13 +366,18 @@ export async function changeLocked(world: World, s: Scope, sentence: string, hea
   // 4. Save before the change.
   const id = db.nextDotId();
   const pre = preCheckpoint(id);
-  step(stepText({ kind: 'phase', name: 'pre-checkpoint' }));
-  if (!(await checkpointWithRetry(world, s.sprite, pre, `before: ${sentence.slice(0, 100)}`, 1))) return stop(childError({ code: 'checkpoint-failed' }, game));
+  const takePre = opts.pre !== false;
+  if (takePre) {
+    await opts.beforeSave?.();
+    step(stepText({ kind: 'phase', name: 'pre-checkpoint' }));
+    tellWait(world, step);
+    if (!(await checkpointWithRetry(world, s.sprite, pre, `before: ${sentence.slice(0, 100)}`, 1))) return stop(childError({ code: 'checkpoint-failed' }, game));
+  }
   // A change that is cut short is found by this note when the Line starts again.
   db.kvSet(pendingKey(s.sprite), JSON.stringify({ scope: s.scope, sprite: s.sprite, gameId: s.game.id, dotId: id, sentence, at: world.now() } satisfies PendingChange));
   const undo = async (childText: string): Promise<ChangeResult> => {
     // Nothing was changed, so the save taken for it is not needed.
-    await world.deleteCheckpoint(s.sprite, pre);
+    if (takePre) await world.deleteCheckpoint(s.sprite, pre);
     db.kvDel(pendingKey(s.sprite));
     return stop(childText);
   };
@@ -355,6 +388,8 @@ export async function changeLocked(world: World, s: Scope, sentence: string, hea
     built = await buildOn(world, {
       sprite: s.sprite, sentence, dotId: id, game, hasRules: planned.state.hasRules, drawings: planned.drawings, words: activeWords(world, s), rule,
       ...(planned.quick ? { quick: planned.quick } : {}), step, spend,
+      // A site the builder could not reach is put to the grown-up. Guests and setup never raise a request.
+      ...(s.scope === 'me' ? { onBlocked: (host: string) => { askSite(world, s, host, id, step, emit); } } : {}),
     });
   } catch (err) {
     if (!(err instanceof PitError)) { db.kvDel(pendingKey(s.sprite)); throw err; }
@@ -367,16 +402,19 @@ export async function changeLocked(world: World, s: Scope, sentence: string, hea
   // 7. Save the result. With no save there is no dot: the machine goes back to how it was.
   const parent = currentDot(world, s);
   const summary = built.summary !== '' ? built.summary : patch ? summarise(patch, game) : line('default-summary');
+  await opts.beforeSave?.();
+  tellWait(world, step);
   const dot = await saveDot(world, s, { id, kind: opts.kind ?? 'change', sentence, heardRaw, path, patch, summary, verdict, steps, t0, spend, sprite: s.sprite, parent: parent?.id ?? null, current: true });
   if (!dot) {
-    try { await world.driver.restore(s.sprite, pre); } catch { /* reported as not saved either way */ }
+    const back = takePre ? pre : parent?.holderSprite === s.sprite ? parent.checkpointId : null;
+    try { if (back !== null) await world.driver.restore(s.sprite, back); } catch { /* reported as not saved either way */ }
     db.kvDel(pendingKey(s.sprite));
     return stop(childError({ code: 'dot-not-saved' }, game));
   }
   db.kvDel(pendingKey(s.sprite));
   step(stepText({ kind: 'phase', name: 'd-checkpoint' }));
   db.setDot(id, { steps });
-  if (opts.keepPre !== true && deletePreCheckpoint({ works: verdict.works })) await world.deleteCheckpoint(s.sprite, pre);
+  if (takePre && opts.keepPre !== true && deletePreCheckpoint({ works: verdict.works })) await world.deleteCheckpoint(s.sprite, pre);
   db.kvSet(`how:${id}`, JSON.stringify({ before: game, lastTarget: rule?.lastTarget ?? null, patch, path }));
   sess.lastSentence = { text: sentence, as: 'change', dotId: id };
 

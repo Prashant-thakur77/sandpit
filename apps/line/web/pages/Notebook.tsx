@@ -183,6 +183,7 @@ export function DotPage({ id }: { id: string }) {
   return (
     <Shell child title={C.dotVersion(Number(id))}>
       <div className="doc doc-child">
+        {!d ? <h1>{C.dotVersion(Number(id))}</h1> : null}
         {rec.loading && !d ? <Calm loading /> : null}
         {notFound ? <p className="panel">{C.dotNone} <Link href="/">{C.navHome}</Link></p> : rec.err ? <Calm err={rec.err} retry={rec.reload} /> : null}
         {body()}

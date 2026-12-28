@@ -5,7 +5,7 @@ import { randomBytes } from 'node:crypto';
 import { appendFile, mkdir, readFile } from 'node:fs/promises';
 import { userInfo } from 'node:os';
 import { join } from 'node:path';
-import { aboutSeconds, budgetLeft, guestMay, line, liveState, mayTakeFork, queueHasRoom, rulePath, visitLimit } from '@sandpit/core';
+import { GUEST_PREP_SPARE, aboutSeconds, budgetLeft, guestMay, line, liveState, mayTakeFork, queueHasRoom, visitLimit } from '@sandpit/core';
 import type { Game, PlaytestVerdict, VisitorLeft } from '@sandpit/core';
 import { validateGame } from '@sandpit/kit/schema';
 import { changeLocked } from './change.js';
@@ -116,7 +116,19 @@ function left(world: World, visitor: VisitorRow): VisitorLeft {
   return budgetLeft(visitor, world.now());
 }
 
-/** Makes a guest fork from the golden checkpoint and replays the sample line on it, then saves `ready`. */
+const stopped = new WeakSet<World>();
+const preparing = new WeakMap<World, Promise<void>>();
+
+/** Waits until the limiter has room to spare, so making guest machines never holds up a change. */
+function polite(world: World): Promise<void> {
+  return world.limiter.room(GUEST_PREP_SPARE, () => stopped.has(world));
+}
+
+/**
+ * Makes a guest fork from the golden checkpoint and builds the sample line on it, then saves `ready`.
+ * A fork carries no checkpoints over, so each sample dot is saved on the fork itself: one save a dot,
+ * with no save before each change. That is 15 limited operations for a fork.
+ */
 async function ensureFork(world: World, name: string): Promise<Ready> {
   const key = `ready:${name}`;
   const known = world.db.kvJson<Ready>(key);
@@ -126,16 +138,19 @@ async function ensureFork(world: World, name: string): Promise<Ready> {
   }
   const pit = await world.ensurePit(world.pitName());
   if (await world.driver.get(name)) await world.driver.destroy(name);
+  await polite(world);
   await world.driver.fork(pit.sprite, 'golden', name);
   await world.driver.start(name);
   const game = world.db.insertGame({ alias: name, name: `Sample game ${name}`, sprite: name, createdAt: world.now() });
+  await polite(world);
   await world.startDot(game);
   const s = setupScope(world.db.game(game.id) as GameRow);
   for (const sentence of SAMPLE_SENTENCES) {
-    const made = await changeLocked(world, s, sentence, null, () => {});
+    const made = await changeLocked(world, s, sentence, null, () => {}, { pre: false, beforeSave: () => polite(world) });
     if (!made.dot || !made.dot.works) throw new Error(`the sample line could not be made on ${name}: "${sentence}"`);
   }
   await world.idle();
+  await polite(world);
   await world.checkpoint(name, 'ready', 'the sample line');
   const tip = currentDot(world, s);
   const ready: Ready = { tipDot: tip?.id ?? 0, gameId: game.id };
@@ -144,25 +159,24 @@ async function ensureFork(world: World, name: string): Promise<Ready> {
   return ready;
 }
 
-/** The git twin: the same sample line as commits in its own project history, and one `ready` checkpoint. */
-async function ensureTwin(world: World): Promise<void> {
+/**
+ * The git twin: the same sample line as commits in its own project history, and one `ready` checkpoint.
+ * It is a fork of a guest fork's `ready` checkpoint, so the sample line is not built a second time.
+ */
+async function ensureTwin(world: World, from: string): Promise<void> {
   if (world.db.kvGet(`ready:${TWIN}`) !== null && (await world.driver.get(TWIN))) {
     await world.driver.start(TWIN);
     return;
   }
-  const pit = await world.ensurePit(world.pitName());
   if (await world.driver.get(TWIN)) await world.driver.destroy(TWIN);
-  await world.driver.fork(pit.sprite, 'golden', TWIN);
+  await polite(world);
+  await world.driver.fork(from, 'ready', TWIN);
   await world.driver.start(TWIN);
-  for (const [i, sentence] of SAMPLE_SENTENCES.entries()) {
-    const state = await world.pit.state(TWIN);
-    const rule = rulePath(sentence, state.game as Game);
-    if (!rule || rule.note !== undefined) throw new Error(`the sample line could not be made on the twin: "${sentence}"`);
-    const applied = await world.pit.apply(TWIN, rule.patch, sentence, i + 1);
-    if (!applied.ok) throw new Error(`the sample line could not be made on the twin: "${sentence}"`);
-  }
+  if (!(await world.pit.waitHealthy(TWIN, { timeoutMs: 30_000 }))) throw new Error('the twin did not come up');
+  await polite(world);
   await world.checkpoint(TWIN, 'ready', 'the sample line');
   world.db.kvSet(`ready:${TWIN}`, '1');
+  world.db.kvDel(`wrecked:${TWIN}`);
 }
 
 export interface TryStart {
@@ -174,12 +188,39 @@ export interface TryStart {
   left?: VisitorLeft;
 }
 
-let setup: Promise<unknown> = Promise.resolve();
+const setups = new WeakMap<World, Promise<unknown>>();
 /** Fork setup is one at a time, so two visitors arriving together do not make the same machine twice. */
-function oneAtATime<T>(work: () => Promise<T>): Promise<T> {
-  const next = setup.then(work, work);
-  setup = next.catch(() => undefined);
+function oneAtATime<T>(world: World, work: () => Promise<T>): Promise<T> {
+  const next = (setups.get(world) ?? Promise.resolve()).then(work, work);
+  setups.set(world, next.catch(() => undefined));
   return next;
+}
+
+/**
+ * Makes every guest fork, its sample line and the git twin ahead of time, so a visitor finds a machine
+ * that is ready. It runs behind everything else: each operation waits for room to spare in the limiter.
+ * Safe to call again; machines that are ready are left alone.
+ */
+export function prepareGuests(world: World): Promise<void> {
+  const running = preparing.get(world);
+  if (running) return running;
+  const work = (async () => {
+    if (guestState(world) === 'recording') return;
+    for (const [i, name] of GUEST_FORKS.entries()) {
+      // One step at a time, so a visitor who arrives in the middle waits for one machine and not for all of them.
+      await oneAtATime(world, () => ensureFork(world, name));
+      if (i === 0) await oneAtATime(world, () => ensureTwin(world, name));
+    }
+  })().finally(() => { preparing.delete(world); });
+  preparing.set(world, work);
+  return work;
+}
+
+/** Stops the making of guest machines (the Line is closing) and waits for the step in hand to end. */
+export async function stopGuestPrep(world: World): Promise<void> {
+  stopped.add(world);
+  await (preparing.get(world) ?? Promise.resolve()).catch(() => undefined);
+  await (setups.get(world) ?? Promise.resolve()).catch(() => undefined);
 }
 
 /** What the page is told about the guest machines: live, a recording, or the laptop stand-in. */
@@ -212,7 +253,7 @@ export async function tryStart(world: World, visitorId?: string, addressKey?: st
   }
   // With no machines to spare the page plays a recording, and no fork is made.
   if (state === 'recording') return { visitorId: '', fork: '', ...base };
-  return oneAtATime(async () => {
+  return oneAtATime(world, async () => {
     const open = db.openVisitors();
     const taken = new Set(open.map((v) => v.fork));
     const waiting = open.filter((v) => v.fork === '').map((v) => v.id);
@@ -236,11 +277,12 @@ export async function tryStart(world: World, visitorId?: string, addressKey?: st
     let ready: Ready;
     try {
       ready = await ensureFork(world, fork);
-      await ensureTwin(world);
+      await ensureTwin(world, fork);
       db.kvDel('guest.forkAnswers');
     } catch (err) {
       // A fork that does not come up turns the page to its recording until one answers again.
-      db.kvSet('guest.forkAnswers', '0');
+      // A Line that is closing stopped the work itself; that says nothing about the forks.
+      if (!stopped.has(world)) db.kvSet('guest.forkAnswers', '0');
       throw err;
     }
     const at = world.now();
@@ -297,7 +339,7 @@ export async function wreck(world: World, s: Scope, wreckId: string): Promise<Wr
     const twin = held === null || held.visitorId === visitor.id;
     let head: string | null = null;
     if (twin) {
-      await ensureTwin(world);
+      await ensureTwin(world, fork);
       if (db.kvGet(`wrecked:${TWIN}`) === '1' || held !== null) {
         await world.driver.restore(TWIN, 'ready');
         await world.pit.waitHealthy(TWIN, { timeoutMs: 30_000 });

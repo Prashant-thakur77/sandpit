@@ -3,11 +3,11 @@
 // The pit enforces every limit here; the prompt only describes them. Whether the change is
 // done is decided by the build's exit code and the play-test verdict, never by the model.
 import { lstat, mkdir, readFile, realpath, stat, writeFile } from 'node:fs/promises';
-import { dirname, resolve, sep } from 'node:path';
+import { dirname, join, resolve, sep } from 'node:path';
 import type { Model } from '@sandpit/connectors';
 import {
-  COLOR_NAMES, MAX_FILE_BYTES, MAX_NPM_INSTALLS, MAX_OUTPUT_BYTES, MAX_TOOL_CALLS, SHAPES,
-  causeOfVerdict, checkFilterDeep, classifyRun, cost, createMeter, filterOk, line, mayRead, mayWrite,
+  COLOR_NAMES, DEFAULT_REGISTRY_HOST, MAX_FILE_BYTES, MAX_NPM_INSTALLS, MAX_OUTPUT_BYTES, MAX_TOOL_CALLS, SHAPES,
+  allowList, blockedHost, blockedMessage, causeOfVerdict, checkFilterDeep, classifyRun, hostOf, hostsNamed, notAllowed, cost, createMeter, filterOk, line, mayRead, mayWrite,
   nextStep, quickPrompt, stepText, toolStep,
 } from '@sandpit/core';
 import type { Budget, ErrorCode, Game, PlaytestVerdict, PriceTable } from '@sandpit/core';
@@ -28,6 +28,8 @@ export type DoneReason = ErrorCode;
 export type BuildEvent =
   | { type: 'step'; text: string }
   | { type: 'tool'; name: string; ms: number }
+  /** A `run` step could not reach a host the policy does not allow. The Line asks the grown-up. */
+  | { type: 'blocked'; host: string }
   | {
     type: 'done'; ok: boolean; turns: number; seconds: number; usd: number; summary: string;
     /** Why it did not finish, as a code of core childwords. Absent when ok. */
@@ -278,6 +280,18 @@ export async function runBuilder(req: BuildRequest, deps: BuilderDeps): Promise<
     return { content: 'written', error: false, refused: false };
   }
 
+  /** The host the stand-in's list stops this step at, or null when the step may run. */
+  async function standInBlock(kind: string, words: string[]): Promise<string | null> {
+    const allowed = allowList(env.SANDPIT_ALLOWED_HOSTS);
+    if (allowed === null) return null;
+    if (kind === 'npm-install') return notAllowed([hostOf(env.npm_config_registry ?? '') ?? DEFAULT_REGISTRY_HOST], allowed);
+    if (kind === 'node-tool') {
+      const source = await readFile(join(gameDir, words[1] ?? ''), 'utf8').catch(() => '');
+      return notAllowed(hostsNamed(source), allowed);
+    }
+    return null;
+  }
+
   async function runTool(input: Record<string, unknown>): Promise<Omit<ToolOutcome, 'ms'>> {
     const command = input.command;
     if (typeof command !== 'string') return { content: 'bad input: command must be text', error: true, refused: false };
@@ -295,7 +309,12 @@ export async function runBuilder(req: BuildRequest, deps: BuilderDeps): Promise<
     if (isInstall) npmInstalls += 1;
     // A command ends at its own limit or when the seconds budget does, whichever comes sooner.
     const timeoutMs = Math.max(1, Math.min(kind.timeoutMs, Math.ceil(secondsLeft() * 1000)));
-    const ran = await run(words[0] ?? '', args, { cwd: gameDir, env, timeoutMs });
+    // On a Sprite the egress policy blocks a host. The laptop stand-in has no policy, so the hosts a step
+    // would reach are checked against SANDPIT_ALLOWED_HOSTS here, and a step that is not allowed fails the same way.
+    const stopped = await standInBlock(kind.kind, words);
+    const ran = stopped !== null
+      ? { code: 1, stdout: '', stderr: `${blockedMessage(stopped)}\n`, ms: 0, timedOut: false, missing: false }
+      : await run(words[0] ?? '', args, { cwd: gameDir, env, timeoutMs });
     tick += 1;
     let failed = ran.code !== 0 || ran.missing;
     if (kind.kind === 'build') {
@@ -310,6 +329,11 @@ export async function runBuilder(req: BuildRequest, deps: BuilderDeps): Promise<
       changedAt = tick;
     }
     const said = ran.missing ? 'command not found' : ran.timedOut ? `timed out\n${ran.stdout}${ran.stderr}` : `${ran.stdout}${ran.stderr}`;
+    // A step that failed because a host is blocked is told to the Line, which asks the grown-up.
+    if (failed && (isInstall || kind.kind === 'node-tool')) {
+      const host = blockedHost(said);
+      if (host !== null) deps.emit({ type: 'blocked', host });
+    }
     return { content: cut(`exit ${ran.code}\n${said}`.trim(), MAX_OUTPUT_BYTES), error: failed, refused: false };
   }
 

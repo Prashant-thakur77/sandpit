@@ -9,7 +9,7 @@ import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
 import { createConnectors } from '@sandpit/connectors';
 import type { ConnectorMode, Connectors, ConnectorsConfig } from '@sandpit/connectors';
-import { createOpsLimiter, dotColor } from '@sandpit/core';
+import { DEFAULT_REGISTRY_HOST, createOpsLimiter, dotColor } from '@sandpit/core';
 import type { OpsLimiter, PlaytestVerdict, PriceTable, Where } from '@sandpit/core';
 import { createDriverFromEnv } from '@sandpit/drivers';
 import type { SpriteDriver } from '@sandpit/drivers';
@@ -127,7 +127,7 @@ function connectorsFromEnv(env: Env, dataDir: string, repoDir: string, db: Db, n
 
 /** The settings the pit's builder needs to reach a model, as `NAME=value` words for env(1). */
 function pitModelEnv(env: Env): string[] {
-  const names = ['SANDPIT_CONNECTORS', 'SANDPIT_GATEWAY', 'SANDPIT_CONN_ANTHROPIC', 'SANDPIT_MODEL_BUILDER'];
+  const names = ['SANDPIT_CONNECTORS', 'SANDPIT_GATEWAY', 'SANDPIT_CONN_ANTHROPIC', 'SANDPIT_MODEL_BUILDER', 'SANDPIT_ALLOWED_HOSTS'];
   // Direct mode is for laptop development alone; a real Sprite never holds a key.
   if (env.SANDPIT_CONNECTORS === 'direct') names.push('ANTHROPIC_API_KEY');
   return names.filter((name) => typeof env[name] === 'string' && env[name] !== '').map((name) => `${name}=${env[name] ?? ''}`);
@@ -149,7 +149,8 @@ export function createWorld(options: WorldOptions): World {
     limiter,
     // The local pit: the bundled pit service, run with the Sprite's own environment.
     // A Sprite's service sees nothing of this process; the model settings are handed over by name.
-    serviceCommand: () => ({ cmd: '/usr/bin/env', args: [...pitModelEnv({ ...env, ...(options.pitEnv ?? {}) }), process.execPath, pitMjs, 'serve'] }),
+    // The stand-in has no egress policy: the pit's run tool checks hosts against this list in its place.
+    serviceCommand: () => ({ cmd: '/usr/bin/env', args: [...pitModelEnv({ SANDPIT_ALLOWED_HOSTS: DEFAULT_REGISTRY_HOST, ...env, ...(options.pitEnv ?? {}) }), process.execPath, pitMjs, 'serve'] }),
   });
   const driver = options.wrapDriver ? options.wrapDriver(base) : base;
   const made = connectorsFromEnv(env, dataDir, repoDir, db, now);
