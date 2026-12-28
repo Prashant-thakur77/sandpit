@@ -6,6 +6,6 @@ export default defineConfig({
     exclude: ['**/node_modules/**', 'hackathon/**', '**/dist/**'],
     testTimeout: 30000,
     pool: 'forks',
-    poolOptions: { forks: { maxForks: 2 } },
+    poolOptions: { forks: { minForks: 1, maxForks: 2 } },
   },
 });

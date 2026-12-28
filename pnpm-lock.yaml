@@ -179,6 +179,14 @@ importers:
         specifier: ^2.1.8
         version: 2.1.9(@types/node@22.20.8)
 
+  packages/core: {}
+
+  packages/drivers:
+    dependencies:
+      '@sandpit/core':
+        specifier: workspace:*
+        version: link:../core
+
 packages:
 
   '@esbuild/aix-ppc64@0.21.5':
