@@ -1,0 +1,192 @@
+[
+  {
+    "id": "game-file-broken",
+    "kind": "tracked files",
+    "name": "Scribble on the game file",
+    "commands": ["printf '{\"version\":1,' > \"$HOME/game/game.json\""],
+    "guest": true,
+    "expect": { "slider": "recovers", "git": "recovers", "gitReinstall": "recovers" }
+  },
+  {
+    "id": "game-file-gone",
+    "kind": "tracked files",
+    "name": "Delete the game file",
+    "commands": ["rm -f \"$HOME/game/game.json\""],
+    "guest": false,
+    "expect": { "slider": "recovers", "git": "recovers", "gitReinstall": "recovers" }
+  },
+  {
+    "id": "rules-throw",
+    "kind": "tracked files",
+    "name": "Scribble on the game's rules",
+    "commands": ["printf 'export function tick(){ throw new Error(\"wrecked\") }\\n' > \"$HOME/game/rules.js\""],
+    "guest": false,
+    "expect": { "slider": "recovers", "git": "recovers", "gitReinstall": "recovers" }
+  },
+  {
+    "id": "tracked-files-gone",
+    "kind": "tracked files",
+    "name": "Delete every file git knows about",
+    "commands": ["cd \"$HOME/game\" && git ls-files -z | xargs -0 rm -f"],
+    "guest": false,
+    "expect": { "slider": "recovers", "git": "recovers", "gitReinstall": "recovers" }
+  },
+  {
+    "id": "bad-save",
+    "kind": "git history",
+    "name": "Save a broken version",
+    "commands": ["cd \"$HOME/game\" && printf '{}' > game.json && git add -A && git commit -q -m wreck"],
+    "guest": true,
+    "expect": { "slider": "recovers", "git": "recovers", "gitReinstall": "recovers" }
+  },
+  {
+    "id": "history-gone",
+    "kind": "git history",
+    "name": "Delete the undo history",
+    "commands": ["rm -rf \"$HOME/game/.git\""],
+    "guest": true,
+    "expect": { "slider": "recovers", "git": "may not break", "gitReinstall": "may not break" }
+  },
+  {
+    "id": "history-head-broken",
+    "kind": "git history",
+    "name": "Scribble on the undo history",
+    "commands": ["printf 'not a ref\\n' > \"$HOME/game/.git/HEAD\""],
+    "guest": false,
+    "expect": { "slider": "recovers", "git": "may not break", "gitReinstall": "may not break" }
+  },
+  {
+    "id": "packages-gone",
+    "kind": "packages",
+    "name": "Throw away the building blocks",
+    "commands": ["rm -rf \"$HOME/game/node_modules\""],
+    "guest": true,
+    "expect": { "slider": "recovers", "git": "does not", "gitReinstall": "recovers" }
+  },
+  {
+    "id": "kit-broken",
+    "kind": "packages",
+    "name": "Scribble on a building block",
+    "commands": ["printf 'wrecked' > \"$HOME/game/node_modules/@sandpit/kit/package.json\""],
+    "guest": true,
+    "expect": { "slider": "recovers", "git": "does not", "gitReinstall": "recovers" }
+  },
+  {
+    "id": "package-list-broken",
+    "kind": "packages",
+    "name": "Empty the list of building blocks and throw them away",
+    "commands": ["printf '{\"dependencies\":{}}' > \"$HOME/game/package.json\" && rm -rf \"$HOME/game/node_modules\""],
+    "guest": false,
+    "expect": { "slider": "recovers", "git": "does not", "gitReinstall": "recovers" }
+  },
+  {
+    "id": "built-gone",
+    "kind": "built files",
+    "name": "Delete the built game",
+    "commands": ["rm -rf \"$HOME/game/dist\""],
+    "guest": true,
+    "expect": { "slider": "recovers", "git": "recovers", "gitReinstall": "recovers" }
+  },
+  {
+    "id": "tool-broken",
+    "kind": "tools",
+    "name": "Break the builder tool",
+    "commands": ["printf '#!/bin/sh\\necho \"sandpit: wrecked\" >&2\\nexit 127\\n' > \"$SANDPIT_ROOT/global/bin/sandpit\""],
+    "guest": true,
+    "expect": { "slider": "recovers", "git": "does not", "gitReinstall": "recovers" }
+  },
+  {
+    "id": "tool-gone",
+    "kind": "tools",
+    "name": "Delete the builder tool",
+    "commands": ["rm -f \"$SANDPIT_ROOT/global/bin/sandpit\""],
+    "guest": false,
+    "expect": { "slider": "recovers", "git": "does not", "gitReinstall": "recovers" }
+  },
+  {
+    "id": "tool-box-gone",
+    "kind": "tools",
+    "name": "Throw away the tool box",
+    "commands": ["rm -rf \"$SANDPIT_ROOT/global/lib/node_modules/@sandpit\""],
+    "guest": true,
+    "expect": { "slider": "recovers", "git": "does not", "gitReinstall": "recovers" }
+  },
+  {
+    "id": "kit-source-gone",
+    "kind": "tools",
+    "name": "Throw away the building blocks and the box they came in",
+    "commands": ["rm -rf \"$SANDPIT_ROOT/kit\" \"$HOME/game/node_modules\""],
+    "guest": false,
+    "expect": { "slider": "recovers", "git": "does not", "gitReinstall": "does not" }
+  },
+  {
+    "id": "settings-garbage",
+    "kind": "settings",
+    "name": "Scramble the settings",
+    "commands": ["printf '\\000\\001 not json {{{' > \"$HOME/.config/sandpit/pit.json\""],
+    "guest": true,
+    "expect": { "slider": "recovers", "git": "does not", "gitReinstall": "recovers" }
+  },
+  {
+    "id": "settings-gone",
+    "kind": "settings",
+    "name": "Delete the settings folder",
+    "commands": ["rm -rf \"$HOME/.config\""],
+    "guest": true,
+    "expect": { "slider": "recovers", "git": "does not", "gitReinstall": "recovers" }
+  },
+  {
+    "id": "registry-poisoned",
+    "kind": "settings",
+    "name": "Point the package installer at nowhere and throw away the building blocks",
+    "commands": ["printf 'registry=http://127.0.0.1:9/\\n' > \"$HOME/.npmrc\" && rm -rf \"$HOME/game/node_modules\""],
+    "guest": false,
+    "expect": { "slider": "recovers", "git": "does not", "gitReinstall": "does not" }
+  },
+  {
+    "id": "disk-junk",
+    "kind": "disk",
+    "name": "Fill the computer with junk",
+    "commands": ["head -c \"$(( ${SANDPIT_JUNK_MB:-200} * 1048576 ))\" /dev/zero > \"$HOME/junk.bin\""],
+    "guest": true,
+    "expect": { "slider": "may not break", "git": "may not break", "gitReinstall": "may not break" }
+  },
+  {
+    "id": "project-gone",
+    "kind": "project folder",
+    "name": "Delete the whole game folder",
+    "commands": ["rm -rf \"$HOME/game\""],
+    "guest": true,
+    "expect": { "slider": "recovers", "git": "does not", "gitReinstall": "does not" }
+  },
+  {
+    "id": "game-folder-locked",
+    "kind": "permissions",
+    "name": "Lock the game folder so nothing can open it",
+    "commands": ["chmod 000 \"$HOME/game\""],
+    "guest": false,
+    "expect": { "slider": "recovers", "git": "does not", "gitReinstall": "does not" }
+  },
+  {
+    "id": "no-op",
+    "kind": "control",
+    "name": "Do nothing",
+    "commands": ["true"],
+    "guest": false,
+    "expect": { "slider": "not broken", "git": "not broken", "gitReinstall": "not broken" }
+  },
+  {
+    "id": "everything",
+    "kind": "several",
+    "name": "Wreck everything",
+    "commands": [
+      "rm -rf \"$HOME/game/node_modules\"",
+      "printf '#!/bin/sh\\necho \"sandpit: wrecked\" >&2\\nexit 127\\n' > \"$SANDPIT_ROOT/global/bin/sandpit\"",
+      "printf '\\000\\001 not json {{{' > \"$HOME/.config/sandpit/pit.json\"",
+      "head -c \"$(( ${SANDPIT_JUNK_MB:-200} * 1048576 ))\" /dev/zero > \"$HOME/junk.bin\"",
+      "rm -rf \"$HOME/game\""
+    ],
+    "guest": true,
+    "expect": { "slider": "recovers", "git": "does not", "gitReinstall": "does not" }
+  }
+]
