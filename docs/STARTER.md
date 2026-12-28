@@ -59,9 +59,9 @@ What the steps do:
 | `preflight`, `connectors` | Checks the token and lists the connections it can see |
 | `line-create`, `pit-create` | Creates `line` (labels `line`, `model`) and `pit-<alias>` (labels `pit`, `model`) |
 | `pit-golden` | Writes the kit tarball and the pit bundle, makes the starting game, applies the egress policy, registers the `pit` service, takes the `golden` checkpoint |
-| `grants` | Three service grants: the Line may call service `pit` on pit, guest and wreck Sprites |
-| `line-app` | Writes the Line bundle and its pages, registers the `http` service, makes the Line's URL public |
-| `guests` | Forks `golden` to `guest-1`, `guest-2`, `guest-git` and swaps their label to `guest` |
+| `grants` | Service grants from the label `line`: service `pit` on pit, guest and wreck Sprites, and the capability grants the Line controls them with (`sprite.checkpoint`, `sprite.restore`, `sprite.start`, `sprite.stop`, `sprite.fork`, `sprite.destroy`). Destroy is never granted on `pit` |
+| `line-app` | Writes the Line bundle and its pages and its settings (with `SANDPIT_CONTROL=grants`), registers the `http` service, makes the Line's URL public |
+| `guests` | Forks `golden` to `guest-1`, `guest-2`, `guest-git`, sets the role in each one's `pit.json` to `guest` and swaps their label to `guest` |
 | `spend` | Sets a monthly spend limit on each Sprite (`--spend line=..,pit=..,guest=..,wreck=..`, in cents) |
 | `automations` | Creates the night, night-again, tidy, guest-reset, timing-sample and weekly automations on the Line, in your timezone |
 | `verify` | Reads back what was made |
@@ -79,10 +79,42 @@ names a label.
 | Hearing | `line` | `SANDPIT_CONN_DEEPGRAM` |
 | Memory | `line` | `SANDPIT_CONN_PINECONE` |
 | Family folder | `line` | `SANDPIT_CONN_BOX` |
-| Custom API to the Sprites API, for checkpoint, restore and fork from the Line | `line` | `SANDPIT_CONN_SPRITES` |
+
+There is no connector for the Sprites API. The Line controls the other Sprites with capability
+grants (next section), so no platform token is stored anywhere on a Sprite.
 
 A connector that is missing is not an error: that feature uses its stand-in and the page says
 "stand-in". The pit must never be given a partner connector.
+
+### How the Line controls the other Sprites
+
+The Line runs the `sprite-env` tool that is on every Sprite, under the capability grants the
+`grants` step creates. This is the plan; none of it has run on a real account.
+
+Every command form is in `packages/drivers/src/grants/commands.json`, each marked
+`"verified": false`:
+
+- Reported to work by others, not checked by us: `restore`, `destroy`.
+- Documented command with guessed flags: `selfCheckpoint` (`sprite-env checkpoints create`, run by
+  the pit on itself).
+- Guesses: `checkpoint`, `fork`, `start`, `stop`, `listCheckpoints`, `selfListCheckpoints`,
+  `deleteCheckpoint`, `get`, `list`, `help`.
+
+When the Line starts on an account it runs `probeControl`, which tries each read-only form once
+and changes nothing. Read the result on the grown-up page under "How Sandpit controls its
+computers", or in `ops.jsonl` in the Line's data folder (the line with `"op":"probe"`). The report
+also holds the start of the tool's own help text. For a form that failed, correct its `argv` in
+`commands.json`, run `pnpm build`, and run `pnpm setup:sprites --only line-app` to write the Line
+again. Forms that change something are not run by the self-test: each shows as working or failed on
+the same page after it is next used.
+
+Checkpoint, start, the checkpoint list and the Sprite list each have a second way when the grant
+form fails (the pit checkpoints or lists itself, a call to the pit wakes it, known names are checked
+one at a time). Restore, fork and destroy have no second way.
+
+The older plan, a Custom API connector that points at the Sprites API, is reported closed by the
+platform. `SANDPIT_CONTROL=gateway` with `SANDPIT_CONN_SPRITES` still selects that code, and
+nothing sets it. `SANDPIT_CONTROL=direct` with `SPRITES_TOKEN` is for a laptop.
 
 ### Allowed sites
 
@@ -125,9 +157,13 @@ the spend page before you rely on a number.
 
 ## Limits to know
 
-- Not yet in the script: minting the narrowed token and creating the Custom API connector to the
-  Sprites API, the one-time parent set-up link, and replaying the sample line onto the guest
-  forks. Until those are done by hand, the Line on a Sprite cannot checkpoint or restore.
+- Not yet in the script: the one-time parent set-up link, and replaying the sample line onto the
+  guest forks.
+- No `sprite-env` command form is confirmed on a real Sprite. Until `restore` and one of the two
+  checkpoint ways are seen to work on your account, the Line on a Sprite cannot save or go back.
+- A `-b` or `-ahead` fork of the child's pit carries the label `pit`, which has no destroy grant.
+  The destroy grant for spares names the label `spare`, and the Line cannot set a label. Such a
+  spare stays until `--teardown` removes it, or until it is given the label with a token.
 - A Sprite keeps its newest 100 checkpoints. Tidy-up archives older dots to the family folder
   before they fall off; an archived dot comes back as files, not as the whole machine.
 - A fork starts stopped and copies its source's labels and network policy.

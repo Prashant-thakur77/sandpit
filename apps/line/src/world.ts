@@ -127,7 +127,7 @@ function connectorsFromEnv(env: Env, dataDir: string, repoDir: string, db: Db, n
 
 /** The settings the pit's builder needs to reach a model, as `NAME=value` words for env(1). */
 function pitModelEnv(env: Env): string[] {
-  const names = ['SANDPIT_CONNECTORS', 'SANDPIT_GATEWAY', 'SANDPIT_CONN_ANTHROPIC', 'SANDPIT_MODEL_BUILDER', 'SANDPIT_ALLOWED_HOSTS'];
+  const names = ['SANDPIT_CONNECTORS', 'SANDPIT_GATEWAY', 'SANDPIT_CONN_ANTHROPIC', 'SANDPIT_MODEL_BUILDER', 'SANDPIT_ALLOWED_HOSTS', 'SANDPIT_JUNK_MB'];
   // Direct mode is for laptop development alone; a real Sprite never holds a key.
   if (env.SANDPIT_CONNECTORS === 'direct') names.push('ANTHROPIC_API_KEY');
   return names.filter((name) => typeof env[name] === 'string' && env[name] !== '').map((name) => `${name}=${env[name] ?? ''}`);
@@ -150,7 +150,12 @@ export function createWorld(options: WorldOptions): World {
     // The local pit: the bundled pit service, run with the Sprite's own environment.
     // A Sprite's service sees nothing of this process; the model settings are handed over by name.
     // The stand-in has no egress policy: the pit's run tool checks hosts against this list in its place.
-    serviceCommand: () => ({ cmd: '/usr/bin/env', args: [...pitModelEnv({ SANDPIT_ALLOWED_HOSTS: DEFAULT_REGISTRY_HOST, ...env, ...(options.pitEnv ?? {}) }), process.execPath, pitMjs, 'serve'] }),
+    serviceCommand: () => ({ cmd: '/usr/bin/env', args: [...pitModelEnv({ SANDPIT_ALLOWED_HOSTS: DEFAULT_REGISTRY_HOST, SANDPIT_JUNK_MB: '5', ...env, ...(options.pitEnv ?? {}) }), process.execPath, pitMjs, 'serve'] }),
+    // Under control by grants, when the platform will not list Sprites: the names this Line knows, checked one at a time.
+    known: () => {
+      const sprites = db.games().map((g) => g.sprite);
+      return ['line', `pit-${alias}`, `pit-${alias}-ahead`, 'guest-1', 'guest-2', 'guest-git', ...sprites, ...[`pit-${alias}`, ...sprites].map((s) => `${s}-b`)];
+    },
   });
   const driver = options.wrapDriver ? options.wrapDriver(base) : base;
   const made = connectorsFromEnv(env, dataDir, repoDir, db, now);
@@ -268,7 +273,10 @@ export function createWorld(options: WorldOptions): World {
       if (!info) info = await driver.create(name, { labels: ['pit', 'model'], template: 'pit' });
       const listed = await driver.listCheckpoints(name);
       if (!listed.some((c) => c.id === 'golden')) {
-        if (driver.kind === 'local') {
+        if (!driver.supportsExec) {
+          // Under control by grants the Line cannot run a command on the pit, so it cannot make the golden pit.
+          throw new Error(`${name} has no golden checkpoint: run "pnpm setup:sprites", which makes the pit and its golden checkpoint`);
+        } else if (driver.kind === 'local') {
           if (!existsSync(pitMjs)) throw new Error(`the pit bundle is missing: run "pnpm --filter @sandpit/pit build" (${pitMjs})`);
           const tgz = await world.kitTgz();
           const made = await driver.exec(name, `node "$SANDPIT_PIT_MJS" golden --template cat --alias ${forAlias}`, {

@@ -1,4 +1,4 @@
-// pnpm setup:sprites: makes the Sprites, labels, grants, network policy, spend limits and automations
+// pnpm setup:sprites: makes the Sprites, labels, service and capability grants, network policy, spend limits and automations
 // for one family, from the plan in packages/core/src/platform.ts. A dry run prints that plan and sends nothing.
 // The organisation token is read from the environment, goes into the Authorization header and nowhere else.
 import { createHash } from 'node:crypto';
@@ -7,7 +7,7 @@ import { join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import {
   AUTOMATION_NAMES, GRANTS, LINE_SPRITE, SETUP_FILES, STEP_NAMES,
-  allowSiteCommand, egressRules, lineEnv, parseSetupArgs, plan, planLimitMessage, readConnectors, redact, satisfied, selectSteps,
+  allowSiteCommand, egressRules, grantDeletePath, lineEnv, parseSetupArgs, plan, planLimitMessage, readConnectors, redact, satisfied, selectSteps,
   spriteNames, teardownTargets, withAllowedHost,
 } from '../packages/core/src/platform.js';
 import type { PlanInput, SetupFile, SetupFlags, SetupRequest, SetupStep } from '../packages/core/src/platform.js';
@@ -161,8 +161,10 @@ export async function runSetup(argv: string[], deps: SetupDeps = {}): Promise<nu
       would('', 'sprites', 'GET', '/v1/sprites?max_results=500');
       would('', 'sprites', 'DELETE', `/v1/sprites/{guest-*,wreck-*,${names.spare},${names.ahead}}`);
       if (flags.all) {
-        would('', 'grants', 'GET', '/v1/service-grants?service_name=pit');
-        for (const g of GRANTS) would('', 'grants', 'DELETE', `/v1/service-grants/pit/${g.id}`);
+        for (const service of new Set(GRANTS.map((g) => g.service))) {
+          would('', 'grants', 'GET', `/v1/service-grants?service_name=${service}`);
+          for (const g of GRANTS.filter((x) => x.service === service)) would('', 'grants', 'DELETE', grantDeletePath(g));
+        }
         would('', 'sprites', 'DELETE', `/v1/sprites/${names.pit}`);
         would('', 'sprites', 'DELETE', `/v1/sprites/${LINE_SPRITE}`);
       }
@@ -401,12 +403,14 @@ export async function runSetup(argv: string[], deps: SetupDeps = {}): Promise<nu
       say(`${name}: destroyed`);
     }
     if (flags.all) {
-      const listed = await send('GET', '/v1/service-grants', { query: { service_name: 'pit' } });
-      for (const g of GRANTS) {
-        if (!satisfied({ path: '/v1/service-grants', skipWhen: 'has-grant', want: g.id }, listed.status, listed.json)) continue;
-        // The path of a grant's delete call is to confirm on a real Sprite.
-        await change('DELETE', `/v1/service-grants/pit/${g.id}`);
-        say(`grant ${g.id}: removed`);
+      for (const service of new Set(GRANTS.map((g) => g.service))) {
+        const listed = await send('GET', '/v1/service-grants', { query: { service_name: service } });
+        for (const g of GRANTS.filter((x) => x.service === service)) {
+          if (!satisfied({ path: '/v1/service-grants', skipWhen: 'has-grant', want: g.id }, listed.status, listed.json)) continue;
+          // The path of a grant's delete call is to confirm on a real Sprite.
+          await change('DELETE', grantDeletePath(g));
+          say(`grant ${g.id}: removed`);
+        }
       }
       for (const name of targets.filter((n) => n === names.pit || n === LINE_SPRITE)) {
         await change('DELETE', `/v1/sprites/${name}`);

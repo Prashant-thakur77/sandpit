@@ -15,6 +15,7 @@ export { bothWays, keepPair, keepNeither, tidyPairs } from './both.js';
 export { useDrawing, folderView } from './folder.js';
 export { newSetupCode } from './grownups.js';
 export { recover } from './recover.js';
+export { probeControl, controlState } from './control.js';
 export { purgeNotebook } from './notebook.js';
 export { createApp } from './server.js';
 export { startLine } from './main.js';

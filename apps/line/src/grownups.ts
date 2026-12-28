@@ -11,6 +11,7 @@ import {
 } from '@sandpit/core';
 import type { ChecklistItem, CookieCheck, LoginFail, SetupState } from '@sandpit/core';
 import { sitesView, validHost } from '@sandpit/core';
+import { controlState } from './control.js';
 import type { Helpers } from './hear.js';
 import { nightLog, runJob } from './night.js';
 import { restoreWithRetry, untilPlaying } from './moves.js';
@@ -142,6 +143,8 @@ export function grownUpRoutes(app: Hono, world: World, h: Helpers): void {
       },
       connections: connectionsView(world.connectors.standIns, world.driver.kind === 'local' ? 'local' : 'sprites'),
       folder: { mode, needsReconnect },
+      // How the Line controls other Sprites, and which command forms the last self-test found working.
+      control: controlState(world),
       deleteChecklist: db.kvJson<ChecklistItem[]>('delete.checklist'),
       nights: nightLog(world, 30),
     };

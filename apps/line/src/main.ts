@@ -1,6 +1,7 @@
 // Starts the Line: the world from the environment, one local pit, the HTTP server.
 import { serve } from '@hono/node-server';
 import { tidyPairs } from './both.js';
+import { probeControl } from './control.js';
 import { newSetupCode } from './grownups.js';
 import { prepareGuests, resetIdle, stopGuestPrep } from './guest.js';
 import { purgeNotebook } from './notebook.js';
@@ -19,6 +20,8 @@ export interface RunningLine {
 /** Makes the world, makes sure the child's pit is there, and listens. Port 0 picks a free port. */
 export async function startLine(env: Env, options: Omit<WorldOptions, 'env'> & { port?: number; pit?: boolean; /** Make the guest machines ahead of time, behind everything else. */ guests?: boolean } = {}): Promise<RunningLine> {
   const world = createWorld({ ...options, env });
+  // Under control by grants: each read-only command form is tried once, so a wrong form shows on the grown-up page at once.
+  await probeControl(world).catch(() => null);
   if (options.pit !== false) await world.ensurePit(world.pitName());
   // What an earlier run left in the middle is put right: a cut-short change, open visits, a half-made pair.
   await recover(world).catch(() => []);

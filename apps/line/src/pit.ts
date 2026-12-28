@@ -17,6 +17,8 @@ export interface PitState { game: unknown; hasRules: boolean; head: string | nul
 export interface PitHealth { ok: boolean; bootId: string; kit: string | null; game: string | null }
 export interface ApplyAnswer { ok: boolean; errors?: string[]; code?: string; buildMs: number; commit?: string | null }
 export interface BuildDone { type: 'done'; ok: boolean; turns: number; seconds: number; usd: number; summary: string; reason?: string; measured?: boolean }
+/** What `POST /scripted` gave. `reached` is false when the pit service did not answer at all. */
+export interface ScriptedAnswer { reached: boolean; ok: boolean; error?: string; steps: { code: number; stdout: string; stderr: string }[] }
 export type BuildEvent = { type: 'step'; text: string } | { type: 'tool'; name: string; ms: number } | { type: 'blocked'; host: string } | BuildDone;
 
 export interface Pit {
@@ -31,6 +33,8 @@ export interface Pit {
   pack(sprite: string): Promise<Uint8Array | null>;
   getFile(sprite: string, path: string): Promise<Uint8Array | null>;
   putFile(sprite: string, path: string, bytes: Uint8Array): Promise<{ ok: boolean; error?: string }>;
+  /** Asks the pit to run one of its fixed command lists by id. Never throws. */
+  scripted(sprite: string, id: string, extra?: Record<string, unknown>, timeoutMs?: number): Promise<ScriptedAnswer>;
   gameIndex(sprite: string): Promise<number>;
   proxy(sprite: string, rest: string): Promise<Response>;
 }
@@ -143,6 +147,16 @@ export function createPitClient(driver: SpriteDriver): Pit {
         return (await res.json()) as { ok: boolean; error?: string };
       } catch {
         return { ok: false, error: 'no-answer' };
+      }
+    },
+    async scripted(sprite, id, extra = {}, timeoutMs = 90_000) {
+      try {
+        const res = await call(sprite, '/scripted', json({ ...extra, id }), timeoutMs);
+        const body = (await res.json().catch(() => null)) as { ok?: unknown; error?: unknown; steps?: unknown } | null;
+        const steps = Array.isArray(body?.steps) ? (body.steps as { code?: unknown; stdout?: unknown; stderr?: unknown }[]).map((s) => ({ code: typeof s.code === 'number' ? s.code : -1, stdout: String(s.stdout ?? ''), stderr: String(s.stderr ?? '') })) : [];
+        return { reached: true, ok: res.ok && body?.ok === true, ...(typeof body?.error === 'string' ? { error: body.error } : {}), steps };
+      } catch {
+        return { reached: false, ok: false, steps: [] };
       }
     },
     async gameIndex(sprite) {

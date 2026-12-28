@@ -11,6 +11,7 @@ interface State {
   setup?: string; signedIn?: boolean; alias?: string; standIn?: boolean; waiting?: Row[]; watch?: { on: boolean; url: string | null; approvalId?: number };
   consent?: { decision?: string; at?: string }; sites?: { allowed?: string[]; requests?: Row[] }; spend?: { days?: Row[]; lastChangeUsd?: number; limits?: Record<string, number> };
   connections?: Record<string, string>; folder?: { mode?: string; needsReconnect?: boolean }; deleteChecklist?: Row[] | null; nights?: Row[]; making?: { steps?: string[]; failed?: boolean };
+  control?: { mode?: string; lines?: string[]; rows?: Row[]; checkedAt?: string | null; attention?: boolean };
 }
 const s = (v: unknown): string => (typeof v === 'string' ? v : typeof v === 'number' ? String(v) : '');
 const payload = (r: Row): Row => { const p = r.payload; if (p && typeof p === 'object') return p as Row; try { return JSON.parse(String(p)) as Row; } catch { return {}; } };
@@ -221,6 +222,18 @@ export function GrownUpsPage() {
               </table></div>
             )}
             <Button busy={busy} onClick={() => { void step('run-night'); }}>{A.guNightRun}</Button>
+          </>
+        ))}
+        {card(A.guControl, (
+          <>
+            {(d.control?.lines ?? []).map((text, i) => <p key={i} role={d.control?.attention && i > 0 ? 'status' : undefined}>{text}</p>)}
+            {(d.control?.rows ?? []).length > 0 ? (
+              <div className="table-wrap" tabIndex={0}><table>
+                <thead><tr><th scope="col">Command</th><th scope="col">Form</th><th scope="col">State</th><th scope="col">Note</th></tr></thead>
+                <tbody>{(d.control?.rows ?? []).map((r, i) => <tr key={i}><th scope="row">{s(r.name)}</th><td><code>{s(r.form)}</code></td><td>{s(r.state)}</td><td>{s(r.note)}</td></tr>)}</tbody>
+              </table></div>
+            ) : null}
+            {d.control?.checkedAt ? <p className="soft">{A.guControlChecked(d.control.checkedAt)}</p> : null}
           </>
         ))}
         {card(A.guFolder, (

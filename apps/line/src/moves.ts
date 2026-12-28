@@ -8,6 +8,7 @@ import {
   buildReceipt, carry, carrySentence, checkSizes, cleanPhrase, confirmIfBroken, decide as decideJump, dotCheckpoint, dotColor,
   expandKeep, lastWorking, line, mayDestroy, stepsBack, afterDestroyPlan, planMove, reconcilePlan, stepText, tellRateWait,
 } from '@sandpit/core';
+import { buildCommitCommand } from '@sandpit/core';
 import type { ForwardMode, PlanDot, GoBackTarget, JumpDecision, MemoryHit, MoveHow, MoveReceipt, PlaytestVerdict, SayEvent } from '@sandpit/core';
 import { unpackPlayable } from '@sandpit/kit/schema';
 import type { DotFull } from './db.js';
@@ -49,7 +50,6 @@ export interface MoveInput {
 
 type Step = (text: string) => void;
 const sleep = (ms: number) => new Promise<void>((done) => setTimeout(done, ms));
-const GIT = 'git -c user.name=Sandpit -c user.email=sandpit@localhost -c commit.gpgsign=false';
 
 function planDot(d: DotFull): PlanDot {
   return { id: d.id, seq: d.seq, works: d.works, scope: d.scope, holderSprite: d.holderSprite, hasFolderFile: d.folderFileId !== null };
@@ -83,8 +83,13 @@ export async function dropAhead(world: World, s: Scope): Promise<void> {
 
 /** Builds the game and adds one commit, for files that were written without a patch (carried or brought back). */
 export async function buildAndCommit(world: World, sprite: string, dotId: number, sentence: string): Promise<{ ok: boolean; output: string }> {
-  const subject = `dot ${dotId}: ${sentence}`.replace(/[^A-Za-z0-9 :,._-]/gu, ' ').slice(0, 200);
-  const ran = await world.driver.exec(sprite, `cd "$HOME/game" && sandpit build && ${GIT} add -A && ${GIT} commit -q --allow-empty --no-verify -m "${subject}"`, { timeoutMs: 60_000 });
+  if (!world.driver.supportsExec) {
+    // The pit builds and commits by its own fixed list; the dot id and the sentence fill the commit subject.
+    const asked = await world.pit.scripted(sprite, 'build-commit', { dotId, sentence: sentence.slice(0, 400) });
+    const step = asked.steps[0];
+    return { ok: asked.ok && step?.code === 0, output: `${step?.stdout ?? ''}${step?.stderr ?? ''}`.trim().slice(-600) };
+  }
+  const ran = await world.driver.exec(sprite, buildCommitCommand(dotId, sentence), { timeoutMs: 60_000 });
   return { ok: ran.code === 0, output: `${ran.stdout}${ran.stderr}`.trim().slice(-600) };
 }
 

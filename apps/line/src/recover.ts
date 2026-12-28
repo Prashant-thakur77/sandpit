@@ -14,7 +14,10 @@ const INTERRUPTED: PlaytestVerdict = { works: false, reason: 'threw', detail: 't
 /** Runs every repair once. Answers what was done, for the start-up log and for tests. */
 export async function recover(world: World): Promise<RecoverAction[]> {
   const { db, driver } = world;
-  const sprites = (await driver.list().catch(() => [])).map((i) => i.name);
+  // A list that cannot be read says nothing about which machines are gone, so nothing is repaired on a guess.
+  let listed: { name: string }[];
+  try { listed = await driver.list(); } catch { return []; }
+  const sprites = listed.map((i) => i.name);
   const games = db.games();
   const kv = db.raw.prepare("SELECT key, value FROM kv WHERE key LIKE 'changing:%' OR key LIKE 'ahead:%' OR key LIKE 'behind:%'").all();
   const pending: PendingChange[] = [];

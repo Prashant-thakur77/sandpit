@@ -57,9 +57,9 @@ function fakeApi() {
       grants.push({ id: String(b.id), service_name: String(b.service_name) });
       return lines({ type: 'grant', id: b.id });
     }
-    const grant = /^\/v1\/service-grants\/pit\/([a-z-]+)$/u.exec(path);
+    const grant = /^\/v1\/service-grants\/([a-z.]+)\/([a-z-]+)$/u.exec(path);
     if (grant && method === 'DELETE') {
-      grants = grants.filter((g) => g.id !== grant[1]);
+      grants = grants.filter((g) => !(g.service_name === grant[1] && g.id === grant[2]));
       return json(200, { ok: true });
     }
     const m = /^\/v1\/sprites\/([a-z0-9-]+)(\/.*)?$/u.exec(path);
@@ -165,12 +165,21 @@ const w = (sprite: string, path: string): string => `PUT /v1/sprites/${sprite}/f
 // A fork copies its source's network policy, so a real run reads the guest's policy and has nothing to send.
 const guest = (name: string, real: boolean): string[] => [
   `GET /v1/sprites/${name}`, 'POST /v1/sprites/pit-sample/fork',
+  `GET /v1/sprites/${name}`, `POST /v1/sprites/${name}/exec`,
   `GET /v1/sprites/${name}`, `PUT /v1/sprites/${name}`,
   `GET /v1/sprites/${name}/policy/network`, ...(real ? [] : [`POST /v1/sprites/${name}/policy/network`]),
 ];
 const AUTOMATIONS = ['night', 'night-again', 'tidy', 'guest-reset', 'timing-sample', 'weekly'];
 const TURNS = ['night', 'night-again', 'tidy', 'weekly'];
-const GRANTS_READ = 'GET /v1/service-grants?service_name=pit';
+// The pit service on three labels, then each capability the Line uses, one grant a target label.
+const GRANT_SERVICES = [
+  ...Array<string>(3).fill('pit'),
+  ...['sprite.checkpoint', 'sprite.restore', 'sprite.start', 'sprite.stop'].flatMap((c) => Array<string>(3).fill(c)),
+  ...Array<string>(2).fill('sprite.fork'),
+  ...Array<string>(3).fill('sprite.destroy'),
+];
+const GRANT_READS = GRANT_SERVICES.map((service) => `GET /v1/service-grants?service_name=${service}`);
+const GRANT_STEP = GRANT_READS.flatMap((read) => [read, 'POST /v1/service-grants']);
 const HTTP = 'GET /v1/sprites/line/services/http';
 const GOLDEN = 'GET /v1/sprites/pit-sample/checkpoints';
 
@@ -187,7 +196,7 @@ function fullPlan(guests: string[], automations: string[], real = false): string
     'GET /v1/sprites/pit-sample/policy/network', 'POST /v1/sprites/pit-sample/policy/network',
     'GET /v1/sprites/pit-sample/services/pit', 'PUT /v1/sprites/pit-sample/services/pit',
     GOLDEN, 'POST /v1/sprites/pit-sample/checkpoint',
-    GRANTS_READ, 'POST /v1/service-grants', GRANTS_READ, 'POST /v1/service-grants', GRANTS_READ, 'POST /v1/service-grants',
+    ...GRANT_STEP,
     HTTP, 'POST /v1/sprites/line/exec',
     HTTP, w('line', '/opt/sandpit/line/apps/line/dist/line.mjs'),
     HTTP, w('line', '/opt/sandpit/line/apps/line/dist/cli.mjs'),
@@ -203,7 +212,7 @@ function fullPlan(guests: string[], automations: string[], real = false): string
     'GET /v1/sprites/line', 'GET /v1/sprites/line', HTTP,
     'GET /v1/sprites/pit-sample', 'GET /v1/sprites/pit-sample', GOLDEN,
     'GET /v1/sprites/pit-sample/services/pit', 'GET /v1/sprites/pit-sample/policy/network',
-    GRANTS_READ, GRANTS_READ, GRANTS_READ,
+    ...GRANT_READS,
     ...guests.map((name) => `GET /v1/sprites/${name}`),
     ...automations.map((name) => `GET /v1/sprites/line/automations/${name}`),
   ];
@@ -232,7 +241,8 @@ describe('setup: dry run', () => {
 
   it('prints the steps of --only and --from', async () => {
     const only = await run(['--dry-run', '--only', 'grants'], {});
-    expect(printed(only.out)).toEqual([GRANTS_READ, 'POST /v1/service-grants', GRANTS_READ, 'POST /v1/service-grants', GRANTS_READ, 'POST /v1/service-grants']);
+    expect(printed(only.out)).toEqual(GRANT_STEP);
+    expect(only.out.some((line) => line.includes('custom_api') || line.includes('/v1/oauth/connections/'))).toBe(false);
     const from = await run(['--dry-run', '--from', 'automations'], {});
     expect(from.out.at(-1)).toBe('0 calls sent. 2 steps would run.');
   });
@@ -251,7 +261,7 @@ describe('setup: real run against the fake API', () => {
     const { code, out } = await run([], { transport: api.transport });
     expect(code).toBe(0);
     expect(sent(api.calls)).toEqual(fullPlan(GUESTS, AUTOMATIONS, true));
-    expect(out).toContain('11 steps, 37 changes.');
+    expect(out).toContain('11 steps, 57 changes.');
     expect(out).toContain(' 5 pit-golden: done');
     expect([...api.sprites.keys()]).toEqual(['line', 'pit-sample', 'guest-1', 'guest-2', 'guest-git']);
     expect(api.sprites.get('line')?.labels).toEqual(['line', 'model']);
@@ -259,13 +269,19 @@ describe('setup: real run against the fake API', () => {
     expect(api.sprites.get('guest-git')?.labels).toEqual(['model', 'guest']);
     expect(api.sprites.get('line')?.url_settings.auth).toBe('public');
     for (const name of ['pit-sample', ...GUESTS]) expect(api.sprites.get(name)?.url_settings.auth).not.toBe('public');
-    expect(api.grants().map((g) => g.id)).toEqual(['sandpit-line-pit', 'sandpit-line-guest', 'sandpit-line-wreck']);
+    expect(api.grants().map((g) => g.id).slice(0, 3)).toEqual(['sandpit-line-pit', 'sandpit-line-guest', 'sandpit-line-wreck']);
+    expect(api.grants().map((g) => `${g.service_name} ${g.id}`).slice(3)).toEqual([
+      ...['checkpoint', 'restore', 'start', 'stop'].flatMap((c) => ['pit', 'guest', 'wreck'].map((t) => `sprite.${c} sandpit-line-${c}-${t}`)),
+      'sprite.fork sandpit-line-fork-pit', 'sprite.fork sandpit-line-fork-guest',
+      'sprite.destroy sandpit-line-destroy-guest', 'sprite.destroy sandpit-line-destroy-wreck', 'sprite.destroy sandpit-line-destroy-spare',
+    ]);
     expect(api.sprites.get('line')?.spend_limit.amount_cents).toBe(1500);
     expect(api.sprites.get('guest-1')?.spend_limit.amount_cents).toBe(500);
     for (const name of ['pit-sample', ...GUESTS]) expect(api.sprites.get(name)?.rules.at(-1)).toEqual({ action: 'deny', domain: '*' });
     expect(api.sprites.get('line')?.rules).toEqual([]);
     const env = new TextDecoder().decode(api.sprites.get('line')?.files['/opt/sandpit/line.env']);
     expect(env).toContain("export SANDPIT_ALIAS='sample'");
+    expect(env).toContain("export SANDPIT_CONTROL='grants'");
     expect(env).toContain("export SANDPIT_CONN_ANTHROPIC='conn_model_1'");
     expect(env).toContain("export SANDPIT_CONN_BOX='conn_box_1'");
     expect(out.some((line) => line.includes('Deepgram is not connected.'))).toBe(true);
@@ -303,7 +319,7 @@ describe('setup: real run against the fake API', () => {
     expect(sent(api.calls)).toEqual(fullPlan([], TURNS));
     expect([...api.sprites.keys()]).toEqual(['line', 'pit-sample']);
     expect(Object.keys(api.sprites.get('line')?.automations ?? {})).toEqual(TURNS);
-    expect(out).toContain('10 steps, 26 changes.');
+    expect(out).toContain('10 steps, 43 changes.');
     expect(new TextDecoder().decode(api.sprites.get('line')?.files['/opt/sandpit/line.env'])).toContain("export SANDPIT_MAX_SPRITES='3'");
   });
 
@@ -463,7 +479,7 @@ describe('setup: --teardown', () => {
     expect(deletes.slice(6).sort()).toEqual(['guest-1', 'guest-1-b', 'guest-2', 'guest-git', 'pit-sample-ahead', 'pit-sample-b', 'wreck-3'].map((name) => `DELETE /v1/sprites/${name}`));
     expect([...api.sprites.keys()].sort()).toEqual(['blog-b', 'line', 'pit-other', 'pit-other-ahead', 'pit-sample', 'shop']);
     expect(api.sprites.get('line')?.automations).toEqual({});
-    expect(api.grants()).toHaveLength(3);
+    expect(api.grants()).toHaveLength(20);
     expect(out.at(-1)).toContain('Removed. Still yours to remove');
   });
 
@@ -515,7 +531,7 @@ describe('setup: the organisation token', () => {
     expect(out.length).toBeGreaterThan(100);
     expect(out.filter((line) => line.includes(TOKEN))).toEqual([]);
     expect(api.calls.filter((c) => c.path.includes(TOKEN) || holdsToken(c.body) || holdsToken(c.raw))).toEqual([]);
-    expect(api.calls.filter((c) => c.path.endsWith('/exec')).length).toBe(3);
+    expect(api.calls.filter((c) => c.path.endsWith('/exec')).length).toBe(6);
     expect(api.calls.filter((c) => c.path.includes('/fs/write')).length).toBe(7);
   });
 

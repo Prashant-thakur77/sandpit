@@ -97,7 +97,8 @@ Every row is built and tested against a recorded fake of the Sprites API. Every 
 | Network policy | The pit may reach package registries and the gateway, and nothing else | `packages/core/src/platform.ts`, `packages/core/src/sites.ts` | Built, waiting for a live run |
 | Sleep when idle, spend limit | A Sprite costs money while it is in use, up to a set ceiling | `scripts/setup.ts` | Built, waiting for a live run |
 | Connector gateway | Keys stay off both Sprites | `packages/connectors/src/gateway.ts` | Built, waiting for a live run |
-| Sprites HTTP API | Every platform call goes through one driver | `packages/drivers/src/sprites-api/`, `packages/core/src/ops.ts` | Built, waiting for a live run |
+| Capability grants and `sprite-env` | The Line checkpoints, restores and forks the game computers with no token on it. Every platform call goes through one driver, and every command form sits in one data file | `packages/drivers/src/grants/`, `packages/drivers/src/grants/commands.json`, `packages/core/src/ops.ts` | Built, waiting for a live run |
+| Sprites HTTP API | Setup and the bench call the platform from a laptop with a token | `packages/drivers/src/sprites-api/`, `scripts/setup.ts` | Built, waiting for a live run |
 
 ## Connectors
 
@@ -211,8 +212,8 @@ Sandpit makes no claim about any child-privacy law. All sample data is made up a
   |  pages and API    database: dots, moves, Notebook, acts    |
   |  automations: night shift, tidy-up, guest reset            |
   +----+------------------+------------------+-----------------+
-       | service grant    | platform calls   | connector gateway
-       |                  | checkpoint,      |
+       | service grant    | capability       | connector gateway
+       |                  | grants: save,    |
        |                  | restore, fork    +--> hearing (Deepgram)
        v                  v                  +--> memory (Pinecone)
   +-----------------------------+            +--> family folder (Box)

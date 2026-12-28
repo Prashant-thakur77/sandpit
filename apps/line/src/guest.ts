@@ -5,7 +5,7 @@ import { randomBytes } from 'node:crypto';
 import { appendFile, mkdir, readFile } from 'node:fs/promises';
 import { userInfo } from 'node:os';
 import { join } from 'node:path';
-import { GUEST_PREP_SPARE, aboutSeconds, budgetLeft, guestMay, line, liveState, mayTakeFork, queueHasRoom, visitLimit } from '@sandpit/core';
+import { GUEST_PREP_SPARE, LISTING, LOOK, PIT_DOWN_TERMINAL, WRECK_PREFIX, aboutSeconds, budgetLeft, guestMay, line, liveState, mayTakeFork, queueHasRoom, setRoleCommand, twinHead, twinRecoverCommands, visitLimit } from '@sandpit/core';
 import type { Game, PlaytestVerdict, VisitorLeft } from '@sandpit/core';
 import { validateGame } from '@sandpit/kit/schema';
 import { changeLocked } from './change.js';
@@ -55,29 +55,23 @@ function machineUser(): string {
   try { return userInfo().username; } catch { return ''; }
 }
 
-/**
- * The same look every time, so the listings can be read side by side.
- * Listings are long ones with the owner and group columns left out (`ls -lagG`): mode, size, date and name.
- */
-export const LOOK = [
-  `echo '$ ls -la ~/game'; ls -lagG "$HOME/game" 2>&1 | head -12`,
-  `echo '$ ls ~/game/node_modules'; ls "$HOME/game/node_modules" 2>&1 | head -5`,
-  `echo '$ sandpit --version'; sandpit --version 2>&1 | head -2`,
-  `echo '$ head -c 60 ~/.config/sandpit/pit.json'; head -c 60 "$HOME/.config/sandpit/pit.json" 2>&1 | tr -c '[:print:]\\n' '?'; echo`,
-  `echo '$ ls -la ~/junk.bin'; ls -lagG "$HOME/junk.bin" 2>&1`,
-].join('\n');
-
-/** The terminal pane: the game folder, the global bin folder and the settings folder. */
-export const LISTING = [
-  `echo '$ ls -la ~/game'; ls -lagG "$HOME/game" 2>&1 | head -14`,
-  `echo '$ ls -la $SANDPIT_ROOT/global/bin'; ls -lagG "$SANDPIT_ROOT/global/bin" 2>&1 | head -8`,
-  `echo '$ ls -la ~/.config/sandpit'; ls -lagG "$HOME/.config/sandpit" 2>&1 | head -8`,
-].join('\n');
+export { LISTING, LOOK };
 
 /** Runs a fixed look command on a machine and returns what a terminal would show, at most 2000 characters. */
 export async function look(world: World, sprite: string, command: string = LOOK): Promise<string> {
   try {
-    const ran = await world.driver.exec(sprite, command, { timeoutMs: 15_000 });
+    let ran: { stdout: string; stderr: string };
+    if (world.driver.supportsExec) {
+      ran = await world.driver.exec(sprite, command, { timeoutMs: 15_000 });
+    } else {
+      // The Line cannot run a command there, so the pit runs its own fixed listing. A pit that a
+      // wreck took down cannot answer; the pane says so, and going back still works without it.
+      const asked = await world.pit.scripted(sprite, command === LISTING ? 'listing' : 'look', {}, 20_000);
+      if (!asked.reached) return PIT_DOWN_TERMINAL;
+      const step = asked.steps[0];
+      if (!asked.ok || !step) return 'this computer did not answer';
+      ran = step;
+    }
     let text = `${ran.stdout}${ran.stderr}`.replace(/\u001b\[[0-9;]*[A-Za-z]/gu, '');
     // The stand-in's machines are folders on this laptop; the listing shows paths as the machine sees them.
     const root = join(world.dataDir, 'sprites', sprite, 'root');
@@ -101,12 +95,23 @@ export async function scriptedWrecks(world: World): Promise<ScriptedWreck[]> {
 
 export interface WreckSteps { id: string; steps: { id: string; code: number }[] }
 
-/** Runs one scripted wreck on a machine through the driver. */
+/**
+ * Runs one scripted wreck on a machine: through the driver where it can run commands, otherwise by
+ * asking the machine's own pit for the list with that id. A step the pit refused or could not be
+ * asked for has code -1.
+ */
 export async function runWreck(world: World, sprite: string, wreck: ScriptedWreck): Promise<{ id: string; code: number }[]> {
   const steps: { id: string; code: number }[] = [];
+  const stepId = (i: number): string => (wreck.commands.length === 1 ? wreck.id : `${wreck.id}-${i + 1}`);
+  if (!world.driver.supportsExec) {
+    const asked = await world.pit.scripted(sprite, `${WRECK_PREFIX}${wreck.id}`);
+    for (const i of wreck.commands.keys()) steps.push({ id: stepId(i), code: asked.ok ? asked.steps[i]?.code ?? -1 : -1 });
+    if (asked.ok) world.db.kvSet(`wrecked:${sprite}`, '1');
+    return steps;
+  }
   for (const [i, command] of wreck.commands.entries()) {
     const ran = await world.driver.exec(sprite, command, { timeoutMs: 30_000, env: world.driver.kind === 'local' ? { SANDPIT_JUNK_MB: '5' } : {} });
-    steps.push({ id: wreck.commands.length === 1 ? wreck.id : `${wreck.id}-${i + 1}`, code: ran.code });
+    steps.push({ id: stepId(i), code: ran.code });
   }
   world.db.kvSet(`wrecked:${sprite}`, '1');
   return steps;
@@ -132,14 +137,22 @@ function polite(world: World): Promise<void> {
 async function ensureFork(world: World, name: string): Promise<Ready> {
   const key = `ready:${name}`;
   const known = world.db.kvJson<Ready>(key);
-  if (known && (await world.driver.get(name))) {
+  const there = await world.driver.get(name);
+  if (known && there) {
     await world.driver.start(name);
     return known;
   }
   const pit = await world.ensurePit(world.pitName());
-  if (await world.driver.get(name)) await world.driver.destroy(name);
-  await polite(world);
-  await world.driver.fork(pit.sprite, 'golden', name);
+  if (there && !world.driver.supportsExec) {
+    // Under control by grants the Line cannot set a label or a role on a fork it makes. A guest fork
+    // that setup made already has both, so it is used as it is and never destroyed and made again.
+  } else {
+    if (there) await world.driver.destroy(name);
+    await polite(world);
+    await world.driver.fork(pit.sprite, 'golden', name);
+    // The fork holds the child's settings file. Its role is set to guest, so its own pit will run the scripted wrecks.
+    if (world.driver.supportsExec) await world.driver.exec(name, setRoleCommand('guest'), { timeoutMs: 30_000 });
+  }
   await world.driver.start(name);
   const game = world.db.insertGame({ alias: name, name: `Sample game ${name}`, sprite: name, createdAt: world.now() });
   await polite(world);
@@ -386,10 +399,18 @@ export async function twinRecover(world: World, s: Scope): Promise<TwinRecovery>
   if (!s.visitor) throw new GuestError(403, 'not-yours', line('guest-not-allowed'));
   const held = twinHeldBy(world, s.visitor.id);
   if (!held || held.visitorId !== s.visitor.id) throw new GuestError(409, 'twin-busy', 'The twin is busy with another visitor.');
-  const head = held.head && /^[0-9a-f]{7,64}$/u.test(held.head) ? held.head : 'HEAD';
-  const commands = `git reset --hard ${head.slice(0, 12)} && git clean -fd`;
-  const ran = await world.driver.exec(TWIN, `cd "$HOME/game" && git reset --hard ${head} && git clean -fd`, { timeoutMs: 30_000 });
-  await world.driver.exec(TWIN, 'cd "$HOME/game" && sandpit build', { timeoutMs: 60_000 });
+  const head = twinHead(held.head);
+  const commands = `git reset --hard ${(head ?? 'HEAD').slice(0, 12)} && git clean -fd`;
+  const [resetCommand, buildCommand] = twinRecoverCommands(head) as [string, string];
+  let ran: { stdout: string; stderr: string };
+  if (world.driver.supportsExec) {
+    ran = await world.driver.exec(TWIN, resetCommand, { timeoutMs: 30_000 });
+    await world.driver.exec(TWIN, buildCommand, { timeoutMs: 60_000 });
+  } else {
+    // The twin's own pit runs the same two commands. A pit that does not answer leaves the twin as it is.
+    const asked = await world.pit.scripted(TWIN, 'twin-recover', head ? { head } : {}, 120_000);
+    ran = asked.steps[0] ?? { stdout: '', stderr: asked.reached ? 'the twin would not run git' : 'the twin did not answer' };
+  }
   const verdict = await playtest(world, TWIN);
   const root = join(world.dataDir, 'sprites', TWIN, 'root');
   const output = `${ran.stdout}${ran.stderr}`.split(`${root}/home`).join('~').split(root).join('').trim().slice(0, 1000);

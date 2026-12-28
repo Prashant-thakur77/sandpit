@@ -190,6 +190,8 @@ export const A = {
   guSpendLine: 'The bill for the computers themselves is on your Fly dashboard. Sandpit can not read it.',
   guSpendCols: ['Date', 'Your child (USD)', 'Guests (USD)', 'Changes'],
   guSpendLast: (n: string) => `The newest change cost ${n} US dollars (estimate).`,
+  guControl: 'How Sandpit controls its computers',
+  guControlChecked: (at: string): string => `Self-test run at ${at}.`,
   guNight: 'What ran at night',
   guNightRun: "Run tonight's jobs now",
   guNightNone: 'Nothing has run at night yet.',
