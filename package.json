@@ -18,7 +18,9 @@
     "claims": "tsx scripts/claims-check.ts",
     "night": "SANDPIT_DRIVER=local SANDPIT_CONNECTORS=local tsx apps/line/src/cli.ts night --force",
     "tidy": "SANDPIT_DRIVER=local SANDPIT_CONNECTORS=local tsx apps/line/src/cli.ts tidy",
-    "setup:sprites": "tsx scripts/setup.ts"
+    "setup:sprites": "tsx scripts/setup.ts",
+    "polish": "tsx scripts/polish/run.ts",
+    "capture": "tsx scripts/capture/hero.ts"
   },
   "devDependencies": {
     "@types/node": "^22.10.0",
