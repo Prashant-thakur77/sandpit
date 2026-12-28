@@ -2,6 +2,7 @@
 import { createRoot } from 'react-dom/client';
 import tokens from './tokens.css';
 import css from './app.css';
+import { A } from './copy/adult';
 import { ActsPage, DotPage, NotebookPage } from './pages/Notebook';
 import { ChildPage } from './pages/Child';
 import { GrownUpsPage, WatchPage } from './pages/GrownUps';
@@ -29,7 +30,7 @@ function Routes() {
   if (path === '/proof') return <ProofPage src="/api/proof" />;
   if (path === '/replay') return <ReplayPage />;
   if (path === '/sweater') return <SweaterPage />;
-  return <Shell title="Not here"><div className="doc"><h1>There is no page here.</h1><p><Link href="/">Go to the game</Link></p></div></Shell>;
+  return <Shell title={A.notHereTitle}><div className="doc not-here"><h1>{A.notHere}</h1><p><Link className="btn btn-primary" href="/">{A.notHereGame}</Link></p></div></Shell>;
 }
 
 // A page opened as `/?go=/notebook` lands on that page, for copies of the server that serve the app at `/` alone.

@@ -164,7 +164,9 @@ export async function runDemo(options: { dataRoot?: string; port?: number; print
 
 if (process.argv[1] && import.meta.url === new URL(`file://${process.argv[1]}`).href) {
   const once = process.argv.includes('--once');
-  const result = await runDemo(once ? { port: 0 } : { guests: process.env.SANDPIT_GUEST_PREP !== '0' }).catch((err: unknown) => {
+  // `--once` takes any free port, so it runs beside a demo that is still up. A port named by SANDPIT_PORT is used.
+  const named = /^\d{1,5}$/u.test((process.env.SANDPIT_PORT ?? '').trim());
+  const result = await runDemo(once ? (named ? {} : { port: 0 }) : { guests: process.env.SANDPIT_GUEST_PREP !== '0' }).catch((err: unknown) => {
     process.stderr.write(`demo: ${err instanceof Error ? err.message : 'failed'}\n`);
     process.exit(1);
   });

@@ -5,7 +5,7 @@ import { join } from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { A } from '../../apps/line/web/copy/adult.js';
 import { replayBarText, stepLabel } from '../../apps/line/web/replayText.js';
-import { staticPath } from '../../apps/line/web/static.js';
+import { NOT_FOUND, staticPath } from '../../apps/line/web/static.js';
 import { unpackPlayable } from '../../packages/kit/src/source.js';
 import { REPO_ROOT, checkClaims } from '../claims-check.js';
 import { RECORD_SENTENCES, RECORD_WRECK, withPlayables } from '../record-session.js';
@@ -211,6 +211,21 @@ describe('the static copy', () => {
     expect(all).toBeDefined();
   });
 
+  it('has the not-found words in the app, and the description and link-preview tags in index.html', () => {
+    expect(read('app.js')).toContain('This page is not here.');
+    const html = read('index.html');
+    const tag = (kind: string, name: string): string | undefined => new RegExp(`<meta ${kind}="${name}" content="([^"]*)">`, 'u').exec(html)?.[1];
+    expect(tag('name', 'description')?.length).toBeGreaterThan(20);
+    expect(tag('property', 'og:title')).toContain('Sandpit');
+    expect(tag('property', 'og:description')?.length).toBeGreaterThan(20);
+    expect(tag('property', 'og:image')).toBe('https://sandpit.prashantthakur.dev/assets/first-screen.png');
+    expect(existsSync(join(dir, 'dist', 'assets', 'first-screen.png'))).toBe(true);
+  });
+
+  it('sizes nothing by the width of the window with its scrollbar, which would make a page scroll sideways', () => {
+    expect(read('app.css')).not.toMatch(/\d(?:vw|dvw|svw|lvw)\b/u);
+  });
+
   it('reads the home page words from README.md', () => {
     const readme = readFileSync(join(REPO_ROOT, 'README.md'), 'utf8');
     const words = homeWords(readme);
@@ -232,5 +247,19 @@ describe('routes of the static copy', () => {
     expect(staticPath('', '/some/folder/replay/', null)).toBe('/replay');
     expect(staticPath('#/', '/proof', '/proof')).toBe('/');
     expect(staticPath('#timings-laptop-stand-in', '/', '/proof')).toBe('/proof');
+  });
+
+  it('names no page for an address it does not know, so the not-found view is drawn', () => {
+    expect(staticPath('', '/nothing-here', null)).toBe(NOT_FOUND);
+    expect(staticPath('', '/a/b', null)).toBe(NOT_FOUND);
+    expect(['/', '/replay', '/proof']).not.toContain(NOT_FOUND);
+    expect(staticPath('', '/index.html', null)).toBe('/');
+    // A copy served from a folder: that folder is home, and nothing else is.
+    expect(staticPath('', '/copy/', null, '/copy/')).toBe('/');
+    expect(staticPath('', '/copy', null, '/copy/')).toBe('/');
+    expect(staticPath('', '/copy/other', null, '/copy/')).toBe(NOT_FOUND);
+    // The link home on the not-found view carries the hash, which wins.
+    expect(staticPath('#/', '/nothing-here', NOT_FOUND)).toBe('/');
+    expect(staticPath('#/nope', '/', null)).toBe('/nope');
   });
 });

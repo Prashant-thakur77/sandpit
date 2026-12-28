@@ -4,6 +4,9 @@ Sandpit gives one child a computer with a game-making agent on it. The child say
 agent makes it and plays it to check it, and every sentence becomes a save point of the whole
 computer, drawn as a dot on a line. Going back is a restore of that computer.
 
+This page is the design. None of it has run on a real Sprite yet; so far it has run on the laptop
+stand-in described at the end.
+
 Nothing on this page is a measurement. Numbers live on the proof page (`/proof`) and come from
 the files in `docs/evidence/`.
 

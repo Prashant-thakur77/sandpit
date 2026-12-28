@@ -6,13 +6,13 @@ import type { LineView } from './api';
 import { A } from './copy/adult';
 import { C } from './copy/child';
 import { countsOf } from './lineState';
-import { STATIC, staticPath } from './static';
+import { STATIC, staticBase, staticPath } from './static';
 
 // ---- routing by pathname, or by the hash in the static copy ----
 let staticWas: string | null = null;
 function pathNow(): string {
   if (!STATIC) return location.pathname;
-  staticWas = staticPath(location.hash, location.pathname, staticWas);
+  staticWas = staticPath(location.hash, location.pathname, staticWas, staticBase());
   return staticWas;
 }
 export function usePath(): string {

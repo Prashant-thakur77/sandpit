@@ -27,7 +27,7 @@ export type SetupFile = 'kit' | 'pit' | 'line' | 'cli' | 'index' | 'app';
 
 /** Where each file is on the laptop (from the repo root) and where it goes on a Sprite. `kit` is the newest tarball in the folder. */
 export const SETUP_FILES: Record<SetupFile, { local: string; remote: string; build: string }> = {
-  kit: { local: '.sandpit/kit', remote: KIT_TGZ, build: 'pnpm --filter @sandpit/kit pack --pack-destination .sandpit/kit' },
+  kit: { local: '.sandpit/kit', remote: KIT_TGZ, build: 'pnpm build' },
   pit: { local: 'apps/pit/dist/pit.mjs', remote: PIT_MJS, build: 'pnpm --filter @sandpit/pit build' },
   line: { local: 'apps/line/dist/line.mjs', remote: LINE_MJS, build: 'pnpm --filter @sandpit/line build' },
   cli: { local: 'apps/line/dist/cli.mjs', remote: LINE_CLI, build: 'pnpm --filter @sandpit/line build' },

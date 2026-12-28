@@ -20,7 +20,7 @@ Say it, play it, wreck it, slide back.
 ## Where this stands today
 
 - Everything measured so far ran on a laptop stand-in. There a "machine" is a folder, a checkpoint is a copy of that folder, and a restore copies it back.
-- Nothing has run on a Sprite. The Sprite code is written and tested against a recorded fake of the Sprites API. It is waiting for a live run.
+- Nothing has run on a Sprite. The Sprite code is written and tested against a hand-written fake of the Sprites API. It is waiting for a live run.
 - No connector call has been made. Deepgram, Pinecone, Box and the model each have a stand-in.
 - No child has used Sandpit. The game and the line in the demo are a sample we made.
 
@@ -65,19 +65,19 @@ Plain code decides, the model reads and explains, and a person approves. The tab
 
 ## Why a Sprite
 
-Every row is built and tested against a recorded fake of the Sprites API. Every row is waiting for a live run.
+None of this has run on a Sprite. Every row is the plan. Each is built and tested against a hand-written fake of the Sprites API, and each is waiting for a live run.
 
-| Sprite feature | Its job here |
+| Sprite feature | Its planned job here |
 |---|---|
 | Checkpoint | One save of the whole computer for each sentence |
 | Restore | Going back to a dot puts the whole machine back |
 | Fork | Two machines from one save: both ways, night shift, guest computers |
 | Two Sprites and service grants | The line and the Notebook sit on a Sprite that is never restored |
-| Capability grants | The Line checkpoints, restores and forks the game computers with no token on it |
-| Automations | Night shift, tidy-up and the guest reset run with nobody awake |
-| Network policy | The pit may reach package registries and the gateway, and nothing else |
-| Sleep when idle, spend limit | A Sprite costs money while it is in use, up to a set ceiling |
-| Connector gateway | Keys stay off both Sprites |
+| Capability grants | Planned and untested: the Line would checkpoint, restore and fork the game computers with no token on it. The command forms are guesses until a live run |
+| Automations | Night shift, tidy-up and the guest reset are set to run with nobody awake |
+| Network policy | The pit is to reach package registries and the gateway, and nothing else |
+| Sleep when idle, spend limit | A Sprite should cost money while it is in use, up to a set ceiling |
+| Connector gateway | Keys are to stay off both Sprites |
 
 ## Connectors
 
@@ -104,11 +104,11 @@ We wrote <!-- claim:laptop-stand-in.wrecks.listed -->23<!-- /claim --> wrecks. A
 
 On the stand-in the slider copies a saved folder back, so its row wins by construction. It shows which damage a whole-machine restore reaches. It does not show that a Sprite restore works, or how fast it is. We wrote the wrecks and the check, so this is not an outside test.
 
-Going back by a memory, on the laptop stand-in with a local index in place of Pinecone: the right version was the top answer for <!-- claim:laptop-stand-in.memory.fused.rank-one -->6 of 15<!-- /claim --> outside phrases, was among the three shown for <!-- claim:laptop-stand-in.memory.fused.in-three -->10 of 15<!-- /claim -->, and the jump went straight to the wrong version for <!-- claim:laptop-stand-in.memory.fused.jumped-wrong -->2 of 15<!-- /claim -->. That is a poor result and we are keeping it.
+Going back by a memory, on the laptop stand-in with a local index in place of Pinecone: the right version was the top answer for <!-- claim:laptop-stand-in.memory.fused.rank-one -->6 of 15<!-- /claim --> outside phrases and was among the three shown for <!-- claim:laptop-stand-in.memory.fused.in-three -->10 of 15<!-- /claim -->. It went straight to a version for <!-- claim:laptop-stand-in.memory.fused.jumped -->3 of 15<!-- /claim -->, and that version was the wrong one for <!-- claim:laptop-stand-in.memory.fused.jumped-wrong -->2 of 15<!-- /claim -->. Most of its jumps were wrong. That is a poor result and we are keeping it.
 
 Sentences with no model, on the laptop stand-in: plain rules made a working change for <!-- claim:laptop-stand-in.paths.outside.rule -->6 of 40<!-- /claim --> sentences from an outside writer, and <!-- claim:laptop-stand-in.paths.outside.needs-helper -->27<!-- /claim --> would need the model.
 
-Everything else is in [docs/EVAL.md](docs/EVAL.md): the full tables, the controls, the timings, what went wrong and what is still owed on a real Sprite. `pnpm claims` recomputes every number on this page from the files in `docs/evidence/` and fails if one differs.
+Everything else is in [docs/EVAL.md](docs/EVAL.md): the full tables, the controls, the timings, what went wrong and what is still owed on a real Sprite. `pnpm claims` recomputes every measured result on this page (the numbers inside claim markers) from the files in `docs/evidence/` and fails if one differs. It does not check plain facts such as the Node version or the port.
 
 ## What it will not do
 
@@ -134,6 +134,6 @@ Sandpit makes no claim about any child-privacy law. All sample data is made up a
 |---|---|
 | `pnpm demo` | The laptop demo, left running on port 8787 |
 | `pnpm test` | The test suite, offline |
-| `pnpm claims` | Recomputes every published number and checks this page |
+| `pnpm claims` | Recomputes every measured result and checks this page |
 | `pnpm polish` | Checks the wording, the reading level, colour contrast and the pages |
 | `pnpm capture` | Records the pictures on this page from the laptop demo |

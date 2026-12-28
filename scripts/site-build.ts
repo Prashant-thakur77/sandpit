@@ -2,7 +2,8 @@
 // In it: index.html (the page shell, marked as the static copy), app.js and app.css, the recording
 // (`replay/`, copied from site/replay), `proof.json` (the tables of "What we measured", built from
 // docs/evidence by the code the Line's proof page uses, with the reducers `pnpm claims` uses), the
-// hero picture, The host serves the page shell for a deep link such as /proof (see site/wrangler.jsonc).
+// hero picture and the picture a link preview shows. The host serves the page shell for a deep link such as
+// /proof (see site/wrangler.jsonc); for any other address the app draws a short not-found view.
 // The build stops if `pnpm claims` would fail: a document and this page then say the same numbers.
 import { execFileSync } from 'node:child_process';
 import { cpSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs';
@@ -13,6 +14,11 @@ import type { Proof } from '../apps/line/src/index.js';
 import { checkClaims } from './claims-check.js';
 
 export const REPOSITORY = 'https://github.com/Prashant-thakur77/sandpit';
+/** The address the static copy is served at. A link preview needs the whole address of its picture. */
+export const SITE_URL = 'https://sandpit.prashantthakur.dev';
+/** The picture a link preview shows: the first screen of the laptop demo. */
+export const PREVIEW_PICTURE = 'assets/first-screen.png';
+export const PREVIEW_ALT = "The child's page in the laptop demo, with a sample game and its line of dots.";
 
 /** The words of the home page. They are read from README.md, so the page and the README say the same thing. */
 export interface HomeWords { line: string; tagline: string; heroAlt: string; heroNote: string; repo: string }
@@ -32,13 +38,29 @@ export function homeWords(readme: string): HomeWords {
 
 const escapeHtml = (text: string): string => text.replace(/&/gu, '&amp;').replace(/</gu, '&lt;').replace(/>/gu, '&gt;').replace(/"/gu, '&quot;');
 
+/** The description and the link-preview tags of the static index.html. The words are the README's. */
+export function previewTags(words: HomeWords): string {
+  const tags: [string, string, string][] = [
+    ['name', 'description', words.line],
+    ['property', 'og:type', 'website'],
+    ['property', 'og:site_name', 'Sandpit'],
+    ['property', 'og:url', `${SITE_URL}/`],
+    ['property', 'og:title', `Sandpit: ${words.tagline}`],
+    ['property', 'og:description', words.line],
+    ['property', 'og:image', `${SITE_URL}/${PREVIEW_PICTURE}`],
+    ['property', 'og:image:alt', PREVIEW_ALT],
+    ['name', 'twitter:card', 'summary_large_image'],
+  ];
+  return tags.map(([kind, name, content]) => `<meta ${kind}="${name}" content="${escapeHtml(content)}">`).join('\n');
+}
+
 /** The static index.html: the Line's page shell with relative files, the flag the app reads, and words for a reader with no script. */
 export function staticIndex(shell: string, words: HomeWords): string {
   const flag = JSON.stringify(words).replace(/</gu, '\\u003c');
   const noscript = `<noscript>\n  <h1>Sandpit</h1>\n  <p>${escapeHtml(words.tagline)}</p>\n  <p>${escapeHtml(words.line)}</p>\n  <p>This page needs JavaScript to play the recording. <a href="${words.repo}">Read the code</a>.</p>\n</noscript>`;
   const html = shell
     .replace(/<noscript>[\s\S]*?<\/noscript>/u, noscript)
-    .replace('<title>Sandpit</title>', `<title>Sandpit</title>\n<meta name="description" content="${escapeHtml(words.tagline)}">\n<link rel="icon" href="data:,">\n<link rel="stylesheet" href="./app.css">`)
+    .replace('<title>Sandpit</title>', `<title>Sandpit</title>\n${previewTags(words)}\n<link rel="icon" href="data:,">\n<link rel="stylesheet" href="./app.css">`)
     .replace('<script type="module" src="/app.js"></script>', `<script>window.__SANDPIT_STATIC__=${flag};</script>\n<script type="module" src="./app.js"></script>`);
   if (!html.includes('__SANDPIT_STATIC__') || !html.includes('./app.css') || html.includes('src="/app.js"')) throw new Error('the page shell has changed: the static index could not be made from it');
   return html;
@@ -96,6 +118,7 @@ export async function buildSite(options: { outDir?: string; replayDir?: string; 
   const proof = await staticProof(repoDir, options.dataDir);
   writeFileSync(join(outDir, 'proof.json'), `${JSON.stringify(proof)}\n`);
   cpSync(join(repoDir, 'docs', 'assets', 'hero.gif'), join(outDir, 'assets', 'hero.gif'));
+  cpSync(join(repoDir, 'docs', 'assets', 'first-screen.png'), join(outDir, PREVIEW_PICTURE));
   // A file host that reads this serves the page shell for /replay and /proof; hash links work without it.
 
   const files = (readdirSync(outDir, { recursive: true }) as string[]).filter((name) => statSync(join(outDir, name)).isFile()).sort();

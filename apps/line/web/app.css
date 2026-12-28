@@ -23,7 +23,10 @@ b { font-weight: 700; }
 .page-child h1 { font-size: 44px; } .page-child h2 { font-size: 24px; }
 .skip { position: absolute; left: 8px; top: -80px; background: var(--bg); color: var(--ink); padding: 12px 16px; border: 2px solid var(--ink); border-radius: var(--radius); z-index: 50; }
 .skip:focus { top: 8px; }
-.yoke { display: block; width: 100vw; height: 28px; margin-left: calc(50% - 50vw); background: var(--knit-green); }
+/* The band spans the window, not the page column. It is placed against the window so its width leaves out
+   the scrollbar; a width in vw units counts the scrollbar and makes the page scroll sideways. */
+.yoke { display: block; position: absolute; left: 0; top: var(--replay-top, 0px); width: 100%; height: 28px; background: var(--knit-green); }
+html[data-look="sweater"] .page { padding-top: 28px; }
 
 .header { display: flex; align-items: center; flex-wrap: wrap; gap: 8px 16px; padding: 12px 0; border-bottom: 2px solid var(--edge); position: relative; }
 .wordmark { font-size: 32px; font-weight: 700; color: var(--ink); text-decoration: none; line-height: 1.2; min-height: 44px; display: inline-flex; align-items: center; }
@@ -208,6 +211,12 @@ html[data-look="sweater"] .dot-current::before, html[data-look="sweater"] .dot-l
 .is-crossed .nb-body { text-decoration: line-through; color: var(--ink-soft); }
 .act p { margin: 0 0 4px; }
 .proof-sec { margin: 32px 0; scroll-margin-top: 16px; }
+/* A wide table keeps all its columns in view on a wide window: its headings may wrap. */
+.proof-sec thead th { white-space: normal; vertical-align: bottom; }
+.proof-sec table { font-size: 15px; } .proof-sec th, .proof-sec td { padding: 8px; }
+.proof-owed { border-top: 2px solid var(--edge); padding-top: 24px; }
+.proof-owed ul { padding-left: 20px; } .proof-owed li { margin: 0 0 8px; }
+.not-here { padding: 48px 0; } .not-here h1 { margin: 0 0 16px; }
 .card form { display: flex; flex-direction: column; gap: 8px; align-items: flex-start; margin: 0 0 12px; }
 .consent ul { padding-left: 20px; } .consent li { margin: 0 0 8px; }
 .ask { border-top: 1px solid var(--edge); padding-top: 12px; }

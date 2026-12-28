@@ -1,6 +1,6 @@
 # Claims
 
-Every number in [README.md](../README.md) and [EVAL.md](EVAL.md) is in this table. Each one comes from a file in [evidence/](evidence/) that a script in `bench/` wrote.
+Every measured result in [README.md](../README.md) and [EVAL.md](EVAL.md) is in this table. Plain facts that are not results, such as the Node version, the port or the age range the design is for, are not. Each one comes from a file in [evidence/](evidence/) that a script in `bench/` wrote.
 
 Nothing here ran on a real Sprite. Every row is from the laptop stand-in, where a "machine" is a folder and a restore copies a saved folder back. The slider rows win by construction there.
 

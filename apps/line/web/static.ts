@@ -16,10 +16,28 @@ export function asset(path: string): string {
   return new URL(path, import.meta.url).href;
 }
 
-/** The page a static address names. A path in the hash wins; else a deep link such as `/proof`; else the page it was on. */
-export function staticPath(hash: string, pathname: string, was: string | null): string {
+/** The path of the folder the app script sits in: `/` on a host that serves the copy at its root. */
+export function staticBase(): string {
+  try {
+    return new URL('.', import.meta.url).pathname;
+  } catch {
+    return '/';
+  }
+}
+
+/** The path the app shows when a static address names no page. No page has this path, so the not-found view is drawn. */
+export const NOT_FOUND = '/not-found';
+
+/**
+ * The page a static address names. A path in the hash wins; else the page it was on; else a deep link such as
+ * `/proof`; else the home page when the address is the folder the copy sits in (`base`). Any other address names no page.
+ */
+export function staticPath(hash: string, pathname: string, was: string | null, base = '/'): string {
   if (hash.startsWith('#/')) return hash.slice(1).replace(/\/+$/u, '') || '/';
   if (was !== null) return was;
   const m = /\/(replay|proof)\/?$/u.exec(pathname);
-  return m ? `/${m[1]}` : '/';
+  if (m) return `/${m[1]}`;
+  const root = base.endsWith('/') ? base : `${base}/`;
+  const at = pathname.endsWith('/') ? pathname : `${pathname}/`;
+  return at === root || pathname === `${root}index.html` ? '/' : NOT_FOUND;
 }

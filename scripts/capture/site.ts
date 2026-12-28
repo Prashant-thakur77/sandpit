@@ -1,5 +1,5 @@
-// Pictures of the static copy, to look it over: the home page, the recording part way through, and what we measured,
-// each at a wide and a narrow window. Written to `.sandpit/shots/`. Fails if any page asked the server for an API path.
+// Pictures of the static copy, to look it over: the home page, the recording part way through, what we measured
+// and the not-found view (those two in each look), each at a wide and a narrow window. Written to `.sandpit/shots/`. Fails if any page asked the server for an API path.
 // Usage: pnpm site:build && tsx scripts/capture/site.ts
 import { join } from 'node:path';
 import { serveSite } from '../site-serve.js';
@@ -37,14 +37,29 @@ try {
     await sleep(200);
     await page.screenshot(join(out, `replay-folder-low-${width}.png`));
 
-    // A deep link by path, as the host serves it.
-    await page.goto(`${site.url}/proof`);
-    await page.waitFor('document.querySelector("table")', 'the proof tables');
-    await sleep(300);
-    await page.screenshot(join(out, `proof-${width}.png`));
-    await page.evaluate('window.scrollTo(0, 1400)');
-    await sleep(200);
-    await page.screenshot(join(out, `proof-low-${width}.png`));
+    // What we measured and the not-found view, in each look. Deep links by path, as the host serves them.
+    for (const look of ['sand', 'sweater', 'plain'] as const) {
+      await page.evaluate(`localStorage.setItem('sandpit.look', ${JSON.stringify(look)})`);
+      const tag = look === 'sand' ? '' : `-${look}`;
+      await page.goto(`${site.url}/proof`);
+      await page.waitFor('document.querySelector("table")', 'the proof tables');
+      await sleep(300);
+      await page.screenshot(join(out, `proof${tag}-${width}.png`));
+      await page.evaluate('window.scrollTo(0, 1400)');
+      await sleep(200);
+      await page.screenshot(join(out, `proof-low${tag}-${width}.png`));
+      await page.evaluate('document.querySelector("#not-run").scrollIntoView()');
+      await sleep(200);
+      await page.screenshot(join(out, `proof-not-run${tag}-${width}.png`));
+      const wide = await page.evaluate<number>('document.documentElement.scrollWidth - document.documentElement.clientWidth');
+      if (wide > 0) throw new Error(`the proof page is ${wide}px wider than the window in the ${look} look at ${width}`);
+
+      await page.goto(`${site.url}/no-such-page`);
+      await page.waitFor('document.querySelector(".not-here h1")', 'the not-found view');
+      await sleep(200);
+      await page.screenshot(join(out, `not-found${tag}-${width}.png`));
+    }
+    await page.evaluate("localStorage.removeItem('sandpit.look')");
   }
 } catch (err) {
   failed = true;
