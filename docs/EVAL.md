@@ -144,9 +144,23 @@ Laptop stand-in. These are times of a folder copy. They are kept to show that th
 
 The fork was timed once, so its row is one time and not a spread.
 
+### Going back by a memory
+
+Laptop stand-in. The search here is the local index that stands in for Pinecone, so this says nothing about Pinecone. A game line of 40 versions was built, and 10 of them look the same as an earlier one, so no phrase was written for those. An outside writer saw a plain description of how each of the other 30 versions looks, and never our sentences, summaries or code, and wrote one go-back phrase for each. Phrases were numbered as they came. The <!-- claim:laptop-stand-in.memory.tune-phrases -->15<!-- /claim --> even ones were kept to set the jump rule. The <!-- claim:laptop-stand-in.memory.report-phrases -->15<!-- /claim --> odd ones are reported.
+
+| Search | Phrases | Right version ranked first | Right version among the three shown | Went straight there | Went straight to the wrong one | Said nothing was found | Failed |
+|---|---|---|---|---|---|---|---|
+| All together (fused) | <!-- claim:laptop-stand-in.memory.fused.phrases -->15<!-- /claim --> | <!-- claim:laptop-stand-in.memory.fused.rank-one -->6 of 15<!-- /claim --> | <!-- claim:laptop-stand-in.memory.fused.in-three -->10 of 15<!-- /claim --> | <!-- claim:laptop-stand-in.memory.fused.jumped -->3 of 15<!-- /claim --> | <!-- claim:laptop-stand-in.memory.fused.jumped-wrong -->2 of 15<!-- /claim --> | <!-- claim:laptop-stand-in.memory.fused.none -->0 of 15<!-- /claim --> | <!-- claim:laptop-stand-in.memory.fused.failed -->0<!-- /claim --> |
+| Exact words only (keyword) | <!-- claim:laptop-stand-in.memory.keyword.phrases -->15<!-- /claim --> | <!-- claim:laptop-stand-in.memory.keyword.rank-one -->6 of 15<!-- /claim --> | <!-- claim:laptop-stand-in.memory.keyword.in-three -->10 of 15<!-- /claim --> | <!-- claim:laptop-stand-in.memory.keyword.jumped -->7 of 15<!-- /claim --> | <!-- claim:laptop-stand-in.memory.keyword.jumped-wrong -->3 of 15<!-- /claim --> | <!-- claim:laptop-stand-in.memory.keyword.none -->0 of 15<!-- /claim --> | <!-- claim:laptop-stand-in.memory.keyword.failed -->0<!-- /claim --> |
+| Meaning only (dense) | <!-- claim:laptop-stand-in.memory.dense.phrases -->15<!-- /claim --> | <!-- claim:laptop-stand-in.memory.dense.rank-one -->7 of 15<!-- /claim --> | <!-- claim:laptop-stand-in.memory.dense.in-three -->10 of 15<!-- /claim --> | <!-- claim:laptop-stand-in.memory.dense.jumped -->7 of 15<!-- /claim --> | <!-- claim:laptop-stand-in.memory.dense.jumped-wrong -->3 of 15<!-- /claim --> | <!-- claim:laptop-stand-in.memory.dense.none -->0 of 15<!-- /claim --> | <!-- claim:laptop-stand-in.memory.dense.failed -->0<!-- /claim --> |
+
+This is a poor result and we are keeping it. The right version was the top answer for <!-- claim:laptop-stand-in.memory.fused.rank-one -->6 of 15<!-- /claim --> phrases and was among the three shown for <!-- claim:laptop-stand-in.memory.fused.in-three -->10 of 15<!-- /claim -->. The jump rule went straight to a version <!-- claim:laptop-stand-in.memory.fused.jumped -->3 of 15<!-- /claim --> times, and <!-- claim:laptop-stand-in.memory.fused.jumped-wrong -->2 of 15<!-- /claim --> of those were the wrong version. On the even phrases the same rule never jumped at all, so they gave no reason to change it, and it was left as it was. Searching all ways together was no better than one way alone at finding the right version. It did jump less often than either single way.
+
+What this means for the product: a jump is a restore, every dot stays on the line, and the child can slide to another one. But a wrong jump is still a wrong answer, so until this is run against Pinecone the honest reading is that a spoken memory gives a good short list and a weak single answer.
+
 ### Not run yet
 
-Memory search (go-back phrases), hearing, and wrecks written by anyone but us: not run yet.
+Hearing, and wrecks written by anyone but us: not run yet. Memory search has not been run against Pinecone.
 
 ## 9. What went wrong along the way
 
