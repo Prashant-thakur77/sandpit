@@ -1,6 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import type { Transport } from '../../packages/drivers/src/sprites-api/transport.js';
-import { runSetup } from '../setup.js';
+import { mkdirSync, readFileSync, rmSync } from 'node:fs';
+import { join, resolve } from 'node:path';
+import { packKit } from '../pack-kit.js';
+import { diskFiles, runSetup } from '../setup.js';
 import type { SetupDeps, SetupFiles } from '../setup.js';
 
 const TOKEN = 'tok_SECRET_123';
@@ -238,6 +241,27 @@ describe('setup: dry run', () => {
     expect(out.filter((line) => line.endsWith('<file not built>'))).toHaveLength(6);
     expect(out.some((line) => line.includes('/opt/sandpit/line.env&mkdirParents=true <') && line.endsWith('bytes>'))).toBe(true);
   });
+
+  it('finds the kit tarball that the build packs, so the dry run does not call it missing', async () => {
+    const repo = resolve(import.meta.dirname, '..', '..');
+    const build = (JSON.parse(readFileSync(join(repo, 'package.json'), 'utf8')) as { scripts: { build: string } }).scripts.build;
+    expect(build).toContain('scripts/pack-kit.ts');
+    // A stand-in for the repository root, holding nothing but the tarball the build's last step packs.
+    const root = join(repo, '.sandpit', 'tmp', `setup-kit-${process.pid}`);
+    rmSync(root, { recursive: true, force: true });
+    mkdirSync(root, { recursive: true });
+    try {
+      const packed = packKit(join(root, '.sandpit', 'kit'));
+      expect(packed.endsWith('.tgz')).toBe(true);
+      const { code, out } = await run(['--dry-run'], { files: diskFiles(root) });
+      expect(code).toBe(0);
+      const kit = out.filter((line) => line.includes('path=/opt/sandpit/kit.tgz&'));
+      expect(kit.length).toBeGreaterThan(0);
+      for (const line of kit) expect(line).toMatch(/<\d+ bytes>$/u);
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+  }, 180_000);
 
   it('prints the steps of --only and --from', async () => {
     const only = await run(['--dry-run', '--only', 'grants'], {});

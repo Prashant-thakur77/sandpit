@@ -26,7 +26,7 @@ Other laptop commands:
 ## Real Sprites
 
 Nothing in this section has been run against a real account yet. The script's requests are
-tested against a recorded fake of the API; spellings marked "to confirm on a real Sprite" in
+tested against a hand-written fake of the API; spellings marked "to confirm on a real Sprite" in
 `packages/core/src/platform.ts` may need a change on the day.
 
 ### Before you start
@@ -36,7 +36,9 @@ tested against a recorded fake of the API; spellings marked "to confirm on a rea
   allows three Sprites, use `--max-sprites 3` (turn-taking mode, below).
 - An organisation token in your shell as `SPRITES_TOKEN`. The script reads it from the
   environment and nowhere else, does not print it, and does not write it to any Sprite.
-- `pnpm install && pnpm build` done, so the bundles the script uploads exist.
+- `pnpm install && pnpm build` done, so the files the script uploads exist. The build ends by
+  packing the game kit into `.sandpit/kit/`. The dry run prints `<file not built>` beside any
+  file that is missing.
 
 ### Read the plan, then run it
 

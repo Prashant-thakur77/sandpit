@@ -50,10 +50,11 @@ const USAGE = [
 
 const repoDir = fileURLToPath(new URL('..', import.meta.url));
 
-function diskFiles(): SetupFiles {
+/** The built files as they are on disk under `root` (default: the repository). */
+export function diskFiles(root: string = repoDir): SetupFiles {
   return {
     read(file) {
-      let path = join(repoDir, SETUP_FILES[file].local);
+      let path = join(root, SETUP_FILES[file].local);
       if (file === 'kit') {
         if (!existsSync(path)) return null;
         const packed = readdirSync(path).filter((name) => name.endsWith('.tgz')).map((name) => join(path, name));
