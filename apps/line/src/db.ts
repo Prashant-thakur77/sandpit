@@ -5,7 +5,7 @@ import { createRequire } from 'node:module';
 import { dirname } from 'node:path';
 import type { DatabaseSync as Database } from 'node:sqlite';
 import { notebookHash } from '@sandpit/core';
-import type { ChangePath, DotKind, DotRow, DotScope, MoveHow, MoveReceipt, OrderRow, PlaytestVerdict, Where } from '@sandpit/core';
+import type { ApprovalKind, ApprovalRow, ChangePath, DotKind, DotRow, DotScope, MoveHow, MoveReceipt, OrderRow, PairRow, ParkedRow, PlaytestVerdict, Where, WordRow } from '@sandpit/core';
 
 // `node:sqlite` has no name without its prefix, and some loaders drop the prefix from a static import.
 const { DatabaseSync } = createRequire(import.meta.url)('node:sqlite') as typeof import('node:sqlite');
@@ -124,6 +124,13 @@ function toMove(r: Row): MoveFull {
   };
 }
 
+function toPair(r: Row): PairRow {
+  return {
+    id: r.id as number, gameId: r.game_id as number, sentence: r.sentence as string, dotA: (r.dot_a as number | null) ?? null, dotB: (r.dot_b as number | null) ?? null,
+    forkSprite: (r.fork_sprite as string | null) ?? null, status: r.status as PairRow['status'], createdAt: r.created_at as string,
+  };
+}
+
 function toVisitor(r: Row): VisitorRow {
   return {
     id: r.id as string, fork: r.fork as string, startedAt: r.started_at as string, endedAt: (r.ended_at as string | null) ?? null,
@@ -149,7 +156,7 @@ export interface Db {
   insertDot(d: NewDot): DotFull;
   dot(id: number): DotFull | null;
   dotsOf(gameIds: readonly number[]): DotFull[];
-  setDot(id: number, fields: Partial<{ holderSprite: string; scope: DotScope; summary: string; caption: string; folderFileId: string | null; folderVersion: number | null; indexed: boolean; sentence: string; heardRaw: string | null; steps: string[] }>): void;
+  setDot(id: number, fields: Partial<{ holderSprite: string; scope: DotScope; kind: DotKind; works: boolean; verdict: PlaytestVerdict; summary: string; caption: string; folderFileId: string | null; folderVersion: number | null; indexed: boolean; sentence: string; heardRaw: string | null; steps: string[] }>): void;
   insertMove(m: NewMove): number;
   move(id: number): MoveFull | null;
   movesOf(gameIds: readonly number[]): MoveFull[];
@@ -166,11 +173,24 @@ export interface Db {
   visitor(id: string): VisitorRow | null;
   openVisitors(): VisitorRow[];
   setVisitor(id: string, fields: Partial<{ endedAt: string | null; changes: number; wrecks: number; usd: number; live: boolean; lastSeenAt: string }>): void;
+  insertPair(p: { gameId: number; sentence: string; dotA: number | null; at: string }): PairRow;
+  pair(id: number): PairRow | null;
+  /** The pair of a game that is still building or waiting for a pick. */
+  openPair(gameId: number): PairRow | null;
+  pairs(): PairRow[];
+  setPair(id: number, fields: Partial<{ dotA: number | null; dotB: number | null; forkSprite: string | null; status: PairRow['status']; keys: unknown[] }>): void;
+  insertApproval(a: { kind: ApprovalKind; payload: Record<string, unknown>; at: string; gameId?: number | null; decision?: 'yes' | 'no' }): number;
+  approvals(): ApprovalRow[];
+  decideApproval(id: number, decision: 'yes' | 'no', at: string): void;
+  wordRows(): WordRow[];
+  insertWord(word: string, source: WordRow['source'], at: string): void;
+  parkedRows(): ParkedRow[];
+  setAct(id: number, outcome: string): void;
   memoryStore(): { get(ns: string, id: string): string | undefined; put(ns: string, id: string, json: string): void; delete(ns: string, id: string): void; list(ns: string): { id: string; json: string }[] };
 }
 
 const DOT_COLUMNS: Record<string, string> = {
-  holderSprite: 'holder_sprite', scope: 'scope', summary: 'summary', caption: 'caption', folderFileId: 'folder_file_id',
+  holderSprite: 'holder_sprite', scope: 'scope', kind: 'kind', works: 'works', verdict: 'verdict_json', summary: 'summary', caption: 'caption', folderFileId: 'folder_file_id',
   folderVersion: 'folder_version', indexed: 'indexed', sentence: 'sentence', heardRaw: 'heard_raw', steps: 'steps_json',
 };
 const VISITOR_COLUMNS: Record<string, string> = { endedAt: 'ended_at', changes: 'changes', wrecks: 'wrecks', usd: 'usd', live: 'live', lastSeenAt: 'last_seen_at' };
@@ -301,7 +321,7 @@ export function openDb(file: string): Db {
       ).lastInsertRowid);
     },
     acts(gameId) {
-      const rows = gameId === undefined || gameId === null ? all('SELECT * FROM acts ORDER BY id') : all('SELECT * FROM acts WHERE game_id = ? ORDER BY id', gameId);
+      const rows = gameId === undefined || gameId === null ? all('SELECT * FROM acts ORDER BY id') : all('SELECT * FROM acts WHERE game_id = ? OR game_id IS NULL ORDER BY id', gameId);
       return rows.map((r) => ({
         id: r.id as number, at: r.at as string, kind: r.kind as string, text: r.text as string, because: r.because as string,
         becauseRef: (r.because_ref as string | null) ?? null, dotId: (r.dot_id as number | null) ?? null, moveId: (r.move_id as number | null) ?? null,
@@ -330,6 +350,33 @@ export function openDb(file: string): Db {
     setVisitor(id, fields) {
       update('visitors', VISITOR_COLUMNS, id, fields);
     },
+    insertPair(p) {
+      const res = run("INSERT INTO pairs (game_id, sentence, dot_a, status, created_at) VALUES (?, ?, ?, 'building', ?)", p.gameId, p.sentence, p.dotA, p.at);
+      return db.pair(Number(res.lastInsertRowid)) as PairRow;
+    },
+    pair(id) { const r = one('SELECT * FROM pairs WHERE id = ?', id); return r ? toPair(r) : null; },
+    openPair(gameId) { const r = one("SELECT * FROM pairs WHERE game_id = ? AND status IN ('building','ready') ORDER BY id DESC LIMIT 1", gameId); return r ? toPair(r) : null; },
+    pairs() { return all('SELECT * FROM pairs ORDER BY id').map(toPair); },
+    setPair(id, fields) { update('pairs', { dotA: 'dot_a', dotB: 'dot_b', forkSprite: 'fork_sprite', status: 'status', keys: 'keys_json' }, id, fields); if (fields.forkSprite === null) run('UPDATE pairs SET fork_sprite = NULL WHERE id = ?', id); },
+    insertApproval(a) {
+      const decided = a.decision !== undefined;
+      return Number(run('INSERT INTO approvals (kind, payload, raised_at, decided_at, decision, game_id) VALUES (?, ?, ?, ?, ?, ?)', a.kind, JSON.stringify(a.payload), a.at, decided ? a.at : null, a.decision ?? null, a.gameId ?? null).lastInsertRowid);
+    },
+    approvals() {
+      return all('SELECT * FROM approvals ORDER BY id').map((r) => ({
+        id: r.id as number, kind: r.kind as ApprovalKind, payload: parse<Record<string, unknown>>(r.payload, {}), raisedAt: r.raised_at as string,
+        decidedAt: (r.decided_at as string | null) ?? null, decision: (r.decision as 'yes' | 'no' | null) ?? null,
+      }));
+    },
+    decideApproval(id, decision, at) { run('UPDATE approvals SET decision = ?, decided_at = ? WHERE id = ?', decision, at, id); },
+    wordRows() {
+      return all('SELECT * FROM words ORDER BY created_at, word').map((r) => ({ word: r.word as string, source: r.source as WordRow['source'], createdAt: r.created_at as string, crossedAt: (r.crossed_at as string | null) ?? null }));
+    },
+    insertWord(word, source, at) { run('INSERT INTO words (word, source, created_at) VALUES (?, ?, ?) ON CONFLICT(word) DO UPDATE SET crossed_at = NULL', word, source, at); },
+    parkedRows() {
+      return all('SELECT * FROM parked ORDER BY id').map((r) => ({ id: r.id as number, gameId: r.game_id as number, sentence: r.sentence as string, createdAt: r.created_at as string, status: r.status as ParkedRow['status'], nightDot: (r.night_dot as number | null) ?? null }));
+    },
+    setAct(id, outcome) { run('UPDATE acts SET outcome = ? WHERE id = ?', outcome, id); },
     memoryStore() {
       return {
         get: (ns, id) => one('SELECT json FROM memory_docs WHERE namespace = ? AND id = ?', ns, id)?.json as string | undefined,

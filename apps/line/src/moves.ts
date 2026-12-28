@@ -1,18 +1,16 @@
 // Moving along the line: restore to a dot, keep the newest dot on an "ahead" machine, switch machines,
 // carry allowed files, bring a folder-kept dot back from the family folder, and go back by memory.
-// Order of calls: hackathon/specs/line.md sections 2.4 to 2.7 and 4.6. The decisions are in ./decide/planMove.ts and core.
+// Order of calls: hackathon/specs/line.md sections 2.4 to 2.7 and 4.6. The decisions are in packages/core.
 import { randomBytes } from 'node:crypto';
 import { mkdir, readdir, rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import {
   buildReceipt, carry, carrySentence, checkSizes, cleanPhrase, confirmIfBroken, decide as decideJump, dotCheckpoint, dotColor,
-  expandKeep, lastWorking, line, mayDestroy, stepsBack,
+  expandKeep, lastWorking, line, mayDestroy, stepsBack, afterDestroyPlan, planMove, reconcilePlan,
 } from '@sandpit/core';
-import type { GoBackTarget, JumpDecision, MemoryHit, MoveHow, MoveReceipt, PlaytestVerdict, SayEvent } from '@sandpit/core';
+import type { ForwardMode, PlanDot, GoBackTarget, JumpDecision, MemoryHit, MoveHow, MoveReceipt, PlaytestVerdict, SayEvent } from '@sandpit/core';
 import { unpackPlayable } from '@sandpit/kit/schema';
 import type { DotFull } from './db.js';
-import { afterDestroyPlan, planMove, reconcilePlan } from './decide/planMove.js';
-import type { ForwardMode, PlanDot } from './decide/planMove.js';
 import { currentDot, gameSha, lineDots, pitState, playtest } from './scope.js';
 import type { Scope } from './scope.js';
 import type { World } from './world.js';
@@ -90,7 +88,7 @@ export async function buildAndCommit(world: World, sprite: string, dotId: number
   return { ok: ran.code === 0, output: `${ran.stdout}${ran.stderr}`.trim().slice(-600) };
 }
 
-async function restoreWithRetry(world: World, sprite: string, checkpointId: string): Promise<'ok' | 'gone' | 'failed'> {
+export async function restoreWithRetry(world: World, sprite: string, checkpointId: string): Promise<'ok' | 'gone' | 'failed'> {
   for (let attempt = 0; attempt < 2; attempt += 1) {
     try {
       await world.driver.restore(sprite, checkpointId);
@@ -105,7 +103,7 @@ async function restoreWithRetry(world: World, sprite: string, checkpointId: stri
 }
 
 /** Waits until the machine's pit answers after a restore or a start and the game is served. */
-async function untilPlaying(world: World, sprite: string, bootBefore?: string): Promise<boolean> {
+export async function untilPlaying(world: World, sprite: string, bootBefore?: string): Promise<boolean> {
   let health = await world.pit.waitHealthy(sprite, { ...(bootBefore !== undefined ? { notBoot: bootBefore } : {}), timeoutMs: 60_000 });
   if (!health) {
     try { await world.driver.start(sprite); } catch { /* reported below */ }
@@ -144,8 +142,18 @@ async function readKept(world: World, s: Scope, keep: readonly string[]): Promis
   return { dir, files };
 }
 
+export interface LandExtra {
+  summary?: string;
+  path?: DotFull['path'];
+  color?: string;
+  /** A key script the play-test runs after its own. */
+  keys?: unknown[];
+  /** Checked after the build and before the save. False stops the landing with no dot. */
+  verify?: (state: Awaited<ReturnType<typeof pitState>>) => boolean;
+}
+
 /** Writes files onto a machine, builds, play-tests, saves, and makes the `carry` dot. Null when it could not be done. */
-async function landFiles(world: World, s: Scope, sprite: string, files: readonly { path: string; bytes: Uint8Array }[], sentence: string, parent: number): Promise<{ dot: DotFull; verdict: PlaytestVerdict } | null> {
+export async function landFiles(world: World, s: Scope, sprite: string, files: readonly { path: string; bytes: Uint8Array }[], sentence: string, parent: number, extra: LandExtra = {}): Promise<{ dot: DotFull; verdict: PlaytestVerdict } | null> {
   const t0 = Date.now();
   const id = world.db.nextDotId();
   for (const f of files) {
@@ -154,16 +162,17 @@ async function landFiles(world: World, s: Scope, sprite: string, files: readonly
   }
   const built = await buildAndCommit(world, sprite, id, sentence);
   if (!built.ok) return null;
-  const verdict = await playtest(world, sprite);
+  const state = await pitState(world, sprite);
+  if (extra.verify && !extra.verify(state)) return null;
+  const verdict = await playtest(world, sprite, extra.keys);
   const checkpointId = dotCheckpoint(id);
   await world.checkpoint(sprite, checkpointId, sentence.slice(0, 100));
-  const state = await pitState(world, sprite);
   const dots = lineDots(world, s);
   const dot = world.db.tx(() => {
     const made = world.db.insertDot({
-      id, gameId: s.game.id, seq: Math.max(0, ...dots.map((d) => d.seq)) + 1, kind: 'carry', sentence, path: null, summary: 'I brought it with you.',
+      id, gameId: s.game.id, seq: Math.max(0, ...dots.map((d) => d.seq)) + 1, kind: 'carry', sentence, path: extra.path ?? null, summary: extra.summary ?? 'I brought it with you.',
       works: verdict.works, verdict, holderSprite: sprite, checkpointId, scope: 'machine', parentDot: parent, createdAt: world.now(),
-      msTotal: Date.now() - t0, usd: 0, steps: [], color: dotColor(sentence), whereRan: world.where,
+      msTotal: Date.now() - t0, usd: 0, steps: [], color: extra.color ?? dotColor(sentence), whereRan: world.where,
     });
     world.db.setGame(s.game.id, { currentDot: id });
     world.db.kvSet(`at:${sprite}`, String(id));
@@ -172,6 +181,24 @@ async function landFiles(world: World, s: Scope, sprite: string, files: readonly
     return made;
   });
   return { dot, verdict };
+}
+
+/** Brings a filed dot back as files: the playable is read from the family folder and unpacked onto the machine. */
+async function fromFolder(world: World, s: Scope, sprite: string, target: DotFull, parent: number): Promise<{ dot: DotFull; verdict: PlaytestVerdict } | null> {
+  let files: { path: string; bytes: Uint8Array }[];
+  try {
+    const html = await world.connectors.folder.download(target.folderFileId ?? '', target.folderVersion ?? undefined);
+    const src = unpackPlayable(html);
+    files = [{ path: 'game.json', bytes: new TextEncoder().encode(`${JSON.stringify(src.game, null, 2)}\n`) }];
+    if (typeof src.rules === 'string') files.push({ path: 'rules.js', bytes: new TextEncoder().encode(src.rules) });
+    for (const [name, bytes] of Object.entries(src.drawings)) {
+      const path = name.startsWith('drawings/') ? name : `drawings/${name}`;
+      if (carry.allowed(path)) files.push({ path, bytes });
+    }
+  } catch {
+    return null;
+  }
+  return landFiles(world, s, sprite, files, `from the family folder: ${target.sentence}`.slice(0, 200), parent, { summary: line('folder-from') }).catch(() => null);
 }
 
 function forwardMode(world: World): ForwardMode {
@@ -254,8 +281,25 @@ export async function moveLocked(world: World, s: Scope, input: MoveInput, step:
     const tRestore = Date.now();
     const outcome = await restoreWithRetry(world, working, checkpointId);
     if (outcome === 'gone') {
+      // The save is gone from the machine. A dot that was filed comes back from the folder as files.
       await reconcile(world, s, working);
-      return fail(new MoveError('too-old', line(target.folderFileId ? 'checkpoint-gone' : 'too-old')));
+      if (!target.folderFileId) return fail(new MoveError('too-old', line('too-old')));
+      step(line('checkpoint-gone'));
+      const made = await fromFolder(world, s, working, target, current?.id ?? target.id);
+      if (!made) return fail(new MoveError('too-old', line('too-old')));
+      const bootNow = await driver.bootId(working);
+      const hashNow = db.notebookHash();
+      const took = Date.now() - t0;
+      const id = db.insertMove({
+        gameId: s.game.id, at: world.now(), fromDot: current?.id ?? null, toDot: made.dot.id, how: input.how, phrase: input.phrase ?? null, memory: input.memory ?? null,
+        ms: took, bootBefore, bootAfter: bootNow, aheadSprite, checkpointId: '', notebookBefore: hashBefore, notebookAfter: hashNow, kept: [], whereRan: world.where,
+      });
+      if (kept) await rm(kept.dir, { recursive: true, force: true });
+      return buildReceipt({
+        moveId: id, how: input.how, fromDot: current?.id ?? null, toDot: made.dot.id, sprite: working, checkpointId: '', restored: false, switched: false, bootBefore, bootAfter: bootNow,
+        ms: took, msToPlaying: 0, notebookHashBefore: hashBefore, notebookHashAfter: hashNow, aheadSprite, kept: [], carryDot: made.dot.id, filesFrom: target.id,
+        scope: 'files', verdict: made.verdict, where: world.where,
+      });
     }
     if (outcome === 'failed') return fail(new MoveError('restore-failed', line('restore-failed')));
     restored = true;
@@ -317,17 +361,8 @@ export async function moveLocked(world: World, s: Scope, input: MoveInput, step:
   } else {
     // A folder-kept dot: nothing is restored. The present machine gets the old project's files.
     step(`Bringing back the files for: ${target.sentence}`);
-    let files: { path: string; bytes: Uint8Array }[];
-    try {
-      const html = await world.connectors.folder.download(target.folderFileId ?? '', target.folderVersion ?? undefined);
-      const src = unpackPlayable(html);
-      files = [{ path: 'game.json', bytes: new TextEncoder().encode(`${JSON.stringify(src.game, null, 2)}\n`) }];
-      if (typeof src.rules === 'string') files.push({ path: 'rules.js', bytes: new TextEncoder().encode(src.rules) });
-    } catch {
-      return fail(new MoveError('too-old', line('too-old')));
-    }
-    const made = await landFiles(world, s, working, files, `from the family folder: ${target.sentence}`.slice(0, 200), current?.id ?? target.id);
-    if (!made) return fail(new MoveError('carry-write-failed', line('restore-failed')));
+    const made = await fromFolder(world, s, working, target, current?.id ?? target.id);
+    if (made === null) return fail(new MoveError('too-old', line('too-old')));
     verdict = made.verdict;
     landed = made.dot.id;
     carryDot = made.dot.id;

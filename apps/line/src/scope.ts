@@ -2,7 +2,7 @@
 // A guest's line is the fork's sample dots followed by the visit's own dots.
 import { createHash } from 'node:crypto';
 import { isFallen, viewDots } from '@sandpit/core';
-import type { DotView, Game, PlaytestVerdict } from '@sandpit/core';
+import type { DotView, Game, PairRow, PlaytestVerdict } from '@sandpit/core';
 import { validateGame } from '@sandpit/kit/schema';
 import type { DotFull, GameRow, VisitorRow } from './db.js';
 import { PitError } from './pit.js';
@@ -50,6 +50,14 @@ export function lineDots(world: World, s: Scope): DotFull[] {
   return world.db.dotsOf(s.gameIds).sort((a, b) => a.seq - b.seq || a.id - b.id);
 }
 
+/** The pair as `/api/line` shows it. A pair with no fork runs in turns on the one machine. */
+export function pairView(world: World, s: Scope): LineView['pair'] {
+  const pair = world.db.openPair(s.game.id);
+  if (!pair) return null;
+  const a = pair.dotA !== null ? world.db.dot(pair.dotA) : null;
+  return { id: pair.id, a: pair.dotA, b: pair.dotB, mode: world.db.kvGet(`pairmode:${pair.id}`) === 'turns' ? 'turns' : 'two', status: pair.status, sentence: pair.sentence, parent: a?.parentDot ?? null };
+}
+
 export function currentDot(world: World, s: Scope): DotFull | null {
   const game = world.db.game(s.game.id);
   return game?.currentDot != null ? world.db.dot(game.currentDot) : null;
@@ -71,10 +79,10 @@ function cache<T>(store: WeakMap<World, Map<string, T>>, world: World): Map<stri
 }
 
 /** Runs the play-test on a machine. A pit that does not answer is a verdict, not an exception. */
-export async function playtest(world: World, sprite: string): Promise<PlaytestVerdict> {
+export async function playtest(world: World, sprite: string, keys?: unknown[]): Promise<PlaytestVerdict> {
   let verdict: PlaytestVerdict;
   try {
-    verdict = await world.pit.playtest(sprite);
+    verdict = await world.pit.playtest(sprite, keys);
   } catch (err) {
     if (!(err instanceof PitError)) throw err;
     verdict = NO_ANSWER;
@@ -121,21 +129,43 @@ export interface LineView {
   dots: (DotView & { gameSha: string | null; checkpointId: string })[];
   current: number | null;
   ahead: number[];
-  counts: { dots: number; moves: number; checkpoints: number; calls: { provider: string; calls: number; standIn: number }[] };
+  counts: { dots: number; moves: number; checkpoints: number; calls: { provider: string; calls: number; standIn: number }[] } & StripCounts;
   notebookHash: string;
   where: string;
   standIns: string[];
   fallen: boolean;
-  pair: null;
+  pair: { id: number; a: number | null; b: number | null; mode: 'two' | 'turns'; status: PairRow['status']; sentence: string; parent: number | null } | null;
   busy: string | null;
   verdict: PlaytestVerdict | null;
   left?: unknown;
 }
 
+/** The eight counts of the strip at the foot of every page. A guest scope has no hearing, asking or refusing of its own. */
+export interface StripCounts { heard: number | null; built: number; saved: number; wentBack: number; remembered: number; filed: number; asked: number | null; saidNo: number | null }
+
+export function stripCounts(world: World, s: Scope): StripCounts {
+  const raw = world.db.raw;
+  const marks = s.gameIds.map(() => '?').join(',');
+  const count = (sql: string, ...args: number[]): number => Number(raw.prepare(sql).get(...args)?.n ?? 0);
+  const guest = s.visitor !== null;
+  return {
+    heard: guest ? null : count("SELECT COUNT(*) AS n FROM calls WHERE provider = 'deepgram' AND op = 'listen' AND status BETWEEN 200 AND 299"),
+    built: count(`SELECT COUNT(*) AS n FROM dots WHERE game_id IN (${marks}) AND kind IN ('change','both-a','both-b','night','drawing','carry')`, ...s.gameIds),
+    saved: count(`SELECT COUNT(*) AS n FROM dots WHERE game_id IN (${marks}) AND scope = 'machine'`, ...s.gameIds),
+    wentBack: count(`SELECT COUNT(*) AS n FROM moves WHERE game_id IN (${marks}) AND how IN ('pull','memory','order','button')`, ...s.gameIds),
+    remembered: count(`SELECT COUNT(*) AS n FROM dots WHERE game_id IN (${marks}) AND indexed = 1`, ...s.gameIds),
+    filed: count(`SELECT COUNT(*) AS n FROM dots WHERE game_id IN (${marks}) AND folder_file_id IS NOT NULL`, ...s.gameIds),
+    asked: guest ? null : count("SELECT COUNT(*) AS n FROM approvals WHERE kind IN ('publish','site')"),
+    saidNo: guest ? null : count("SELECT COUNT(*) AS n FROM acts WHERE kind = 'said-no'"),
+  };
+}
+
 export async function lineView(world: World, s: Scope, fresh = false): Promise<LineView> {
-  const dots = lineDots(world, s);
+  const pair = pairView(world, s);
+  // The second way of a pair is drawn while the pair is open and never after.
+  const dots = lineDots(world, s).filter((d) => d.kind !== 'both-b' || (pair !== null && pair.b === d.id));
   const current = currentDot(world, s);
-  const ahead = current ? dots.filter((d) => d.seq > current.seq).map((d) => d.id) : [];
+  const ahead = current ? dots.filter((d) => d.seq > current.seq && d.id !== pair?.a && d.id !== pair?.b).map((d) => d.id) : [];
   let checkpoints = 0;
   try { checkpoints = (await world.driver.listCheckpoints(s.sprite)).length; } catch { checkpoints = 0; }
   const verdict = world.busy(s.scope) ? null : await lastVerdict(world, s.sprite, fresh);
@@ -146,12 +176,12 @@ export async function lineView(world: World, s: Scope, fresh = false): Promise<L
     dots: views.map((v) => ({ ...v, gameSha: world.db.kvGet(`sha:${v.id}`), checkpointId: byId.get(v.id)?.checkpointId ?? '' })),
     current: current?.id ?? null,
     ahead,
-    counts: { dots: dots.length, moves: world.db.movesOf(s.gameIds).length, checkpoints, calls: world.db.callCounts() },
+    counts: { dots: dots.length, moves: world.db.movesOf(s.gameIds).length, checkpoints, calls: world.db.callCounts(), ...stripCounts(world, s) },
     notebookHash: world.db.notebookHash(),
     where: world.where,
     standIns: [...world.connectors.standIns],
     fallen: isFallen(current, verdict),
-    pair: null,
+    pair,
     busy: world.busy(s.scope),
     verdict,
   };

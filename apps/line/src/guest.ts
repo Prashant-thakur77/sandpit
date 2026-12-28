@@ -4,7 +4,7 @@
 import { randomBytes } from 'node:crypto';
 import { appendFile, mkdir, readFile } from 'node:fs/promises';
 import { join } from 'node:path';
-import { aboutSeconds, budgetLeft, guestMay, line, liveState, rulePath } from '@sandpit/core';
+import { aboutSeconds, budgetLeft, guestMay, line, liveState, mayTakeFork, queueHasRoom, rulePath, visitLimit } from '@sandpit/core';
 import type { Game, PlaytestVerdict, VisitorLeft } from '@sandpit/core';
 import { validateGame } from '@sandpit/kit/schema';
 import { changeLocked } from './change.js';
@@ -170,32 +170,71 @@ function oneAtATime<T>(work: () => Promise<T>): Promise<T> {
   return next;
 }
 
-/** `POST /api/try/start`: gives the visitor a guest fork, or a place in the queue. */
-export async function tryStart(world: World, visitorId?: string): Promise<TryStart> {
+/** What the page is told about the guest machines: live, a recording, or the laptop stand-in. */
+export function guestState(world: World): 'live' | 'recording' | 'stand-in' {
   const { db } = world;
-  const state = liveState({ driver: world.driver.kind, maxSprites: world.maxSprites, forkAnswers: true, guestUsdToday: 0, visitsLastHour: 0, queueLength: 0 });
+  const now = Date.parse(world.now());
+  const rows = db.raw.prepare('SELECT started_at, usd, fork, ended_at FROM visitors').all();
+  const today = world.now().slice(0, 10);
+  return liveState({
+    driver: world.driver.kind === 'local' ? 'local' : 'sprites', maxSprites: world.maxSprites,
+    forkAnswers: db.kvGet('guest.forkAnswers') !== '0',
+    guestUsdToday: rows.filter((r) => String(r.started_at).slice(0, 10) === today).reduce((sum, r) => sum + Number(r.usd), 0),
+    visitsLastHour: rows.filter((r) => r.fork !== '' && now - Date.parse(String(r.started_at)) < 3_600_000).length,
+    queueLength: rows.filter((r) => r.ended_at === null && r.fork === '').length,
+  });
+}
+
+/**
+ * `POST /api/try/start`: gives the visitor a guest fork, or a place in the queue.
+ * `addressKey` is the key the visit is counted under (never the address itself).
+ */
+export async function tryStart(world: World, visitorId?: string, addressKey?: string): Promise<TryStart> {
+  const { db } = world;
+  const state = guestState(world);
   const base = { live: state === 'live', state };
   const again = visitorId ? db.visitor(visitorId) : null;
   if (again && again.endedAt === null && again.fork !== '') {
     db.setVisitor(again.id, { lastSeenAt: world.now() });
     return { visitorId: again.id, fork: again.fork, ...base, left: left(world, again) };
   }
+  // With no machines to spare the page plays a recording, and no fork is made.
+  if (state === 'recording') return { visitorId: '', fork: '', ...base };
   return oneAtATime(async () => {
     const open = db.openVisitors();
     const taken = new Set(open.map((v) => v.fork));
-    const fork = GUEST_FORKS.find((name) => !taken.has(name));
-    const id = again && again.endedAt === null ? again.id : randomBytes(16).toString('hex');
+    const waiting = open.filter((v) => v.fork === '').map((v) => v.id);
+    const queued = again !== null && again.endedAt === null;
+    const id = queued ? (again as VisitorRow).id : randomBytes(16).toString('hex');
+    const fork = mayTakeFork(waiting, id) ? GUEST_FORKS.find((name) => !taken.has(name)) : undefined;
+    const historyKey = addressKey ? `visits:${addressKey}` : null;
+    const now = Date.parse(world.now());
+    const history = historyKey ? (db.kvJson<number[]>(historyKey) ?? []).filter((t) => now - t < 86_400_000) : [];
+    if (!queued && !visitLimit(history, now).ok) throw new GuestError(429, 'visits-used', line('guest-visits-used'));
     if (!fork) {
-      if (!again) db.insertVisitor({ id, fork: '', at: world.now() });
-      const waiting = open.filter((v) => v.fork === '').map((v) => v.id);
+      if (!queued) {
+        if (!queueHasRoom(waiting.length)) throw new GuestError(429, 'queue-full', line('guest-queue-full'));
+        db.insertVisitor({ id, fork: '', at: world.now() });
+      } else {
+        db.setVisitor(id, { lastSeenAt: world.now() });
+      }
       const place = (waiting.includes(id) ? waiting.indexOf(id) : waiting.length) + 1;
       return { visitorId: id, fork: '', ...base, queue: { place, aboutSeconds: aboutSeconds(place, open.filter((v) => v.fork !== ''), world.now()) } };
     }
-    const ready = await ensureFork(world, fork);
-    await ensureTwin(world);
+    let ready: Ready;
+    try {
+      ready = await ensureFork(world, fork);
+      await ensureTwin(world);
+      db.kvDel('guest.forkAnswers');
+    } catch (err) {
+      // A fork that does not come up turns the page to its recording until one answers again.
+      db.kvSet('guest.forkAnswers', '0');
+      throw err;
+    }
     const at = world.now();
-    if (again) db.raw.prepare('UPDATE visitors SET fork = ?, started_at = ?, last_seen_at = ? WHERE id = ?').run(fork, at, at, id);
+    if (queued) db.raw.prepare('UPDATE visitors SET fork = ?, started_at = ?, last_seen_at = ? WHERE id = ?').run(fork, at, at, id);
     else db.insertVisitor({ id, fork, at });
+    if (historyKey) db.kvSet(historyKey, JSON.stringify([...history, now].slice(-20)));
     const sample = db.game(ready.gameId) as GameRow;
     const game = db.insertGame({ alias: fork, name: sample.name, sprite: fork, createdAt: at });
     db.setGame(game.id, { currentDot: ready.tipDot });
@@ -333,6 +372,13 @@ export async function reset(world: World, visitorId: string): Promise<boolean> {
       db.kvDel(`wrecked:${TWIN}`);
       db.kvDel('lock.twin');
     }
+    // A pair left open goes with the visit, and so does its spare machine.
+    const pair = db.openPair(s.game.id);
+    if (pair) {
+      db.setPair(pair.id, { status: 'dropped' });
+      const spare = pair.forkSprite ?? `${visitor.fork}-b`;
+      if (await world.driver.get(spare).catch(() => null)) await world.driver.destroy(spare).catch(() => undefined);
+    }
     const mine = lineDots(world, s).filter((d) => d.gameId === s.game.id);
     for (const dot of mine) {
       db.setDot(dot.id, { sentence: '', heardRaw: null, summary: '', caption: '', steps: [] });
@@ -357,7 +403,7 @@ export async function reset(world: World, visitorId: string): Promise<boolean> {
 export async function resetIdle(world: World, idleMs = 600_000): Promise<number> {
   let ended = 0;
   for (const v of world.db.openVisitors()) {
-    const quiet = Date.now() - Date.parse(v.lastSeenAt) > idleMs;
+    const quiet = Date.parse(world.now()) - Date.parse(v.lastSeenAt) > idleMs;
     const over = v.fork !== '' && budgetLeft(v, world.now()).seconds === 0;
     if (quiet || over) {
       if (await reset(world, v.id).catch(() => false)) ended += 1;

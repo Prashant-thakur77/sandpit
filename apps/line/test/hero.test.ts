@@ -379,7 +379,7 @@ describe('a change that breaks', () => {
 
     const acts = (await (await get(t.app, '/api/acts')).json()) as { acts: { kind: string; because: string; dotId: number; moveId: number; outcome: string }[] };
     const act = acts.acts.find((a) => a.kind === 'went-back');
-    expect(act).toMatchObject({ dotId: dot.id, moveId: receipt.moveId, outcome: 'works', because: 'You told me: "if it breaks, go back"' });
+    expect(act).toMatchObject({ dotId: dot.id, moveId: receipt.moveId, outcome: 'kept', because: 'You told me: "if it breaks, go back"' });
     const notebook = (await (await get(t.app, '/api/notebook')).json()) as { orders: unknown[]; hash: string };
     expect(notebook.orders).toHaveLength(1);
     expect(notebook.hash).toBe(t.world.db.notebookHash());
@@ -447,7 +447,7 @@ describe('taking turns with three Sprites', () => {
 
 describe('routes that are not built yet', () => {
   it('answer 501', async () => {
-    for (const path of ['/api/hear', '/api/speak', '/api/both/keep', '/api/grown-ups/login', '/api/night/decide']) {
+    for (const path of ['/api/night/decide']) {
       const res = await post(t.app, path, {});
       expect(res.status).toBe(501);
       expect(await res.json()).toEqual({ error: 'not-built-yet' });
@@ -459,7 +459,7 @@ describe('routes that are not built yet', () => {
     for (const path of ['/', '/try']) {
       const res = await get(t.app, path);
       expect(res.status).toBe(200);
-      expect(await res.text()).toContain('Wreck everything');
+      expect(await res.text()).toContain('<div id="root">');
     }
     expect((await get(t.app, '/app.js')).status).toBe(200);
   });

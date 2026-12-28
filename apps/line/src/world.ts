@@ -1,8 +1,8 @@
 // The world the Line works in: the driver, the connectors, the ops limiter, the database and the pits.
 // Everything is made from the environment that is passed in; this file reads no global state.
 import { execFile } from 'node:child_process';
-import { existsSync, linkSync, lstatSync, mkdirSync, readFileSync, readdirSync, renameSync } from 'node:fs';
-import { readFile, rm, writeFile } from 'node:fs/promises';
+import { randomBytes } from 'node:crypto';
+import { existsSync, linkSync, lstatSync, mkdirSync, readFileSync, readdirSync, renameSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -10,7 +10,7 @@ import { promisify } from 'node:util';
 import { createConnectors } from '@sandpit/connectors';
 import type { ConnectorMode, Connectors, ConnectorsConfig } from '@sandpit/connectors';
 import { createOpsLimiter, dotColor } from '@sandpit/core';
-import type { OpsLimiter, PlaytestVerdict, Where } from '@sandpit/core';
+import type { OpsLimiter, PlaytestVerdict, PriceTable, Where } from '@sandpit/core';
 import { createDriverFromEnv } from '@sandpit/drivers';
 import type { SpriteDriver } from '@sandpit/drivers';
 import { openDb } from './db.js';
@@ -30,6 +30,14 @@ export interface WorldOptions {
   wrapDriver?: (driver: SpriteDriver) => SpriteDriver;
   /** The ops limiter. Default: the standard 25 a minute. */
   limiter?: OpsLimiter;
+  /** Swaps connectors (tests put a scripted hearing or model here). */
+  wrapConnectors?: (connectors: Connectors) => Connectors;
+  /** A price table in place of the built-in one (tests give known prices). */
+  prices?: PriceTable;
+  /** Extra environment words for the local pit service (tests point its builder at a scripted model). */
+  pitEnv?: Record<string, string>;
+  /** The clock. Default: the system clock. */
+  now?: () => string;
 }
 
 export interface World {
@@ -39,6 +47,8 @@ export interface World {
   alias: string;
   port: number;
   maxSprites: number;
+  /** Set when a price table was given; otherwise the built-in one is used. */
+  prices?: PriceTable;
   where: Where;
   db: Db;
   driver: SpriteDriver;
@@ -63,8 +73,14 @@ export interface World {
   startDot(game: GameRow, checkpointId?: string): Promise<number>;
   /** Takes a checkpoint through the driver (and so through the ops limiter). */
   checkpoint(name: string, id: string, comment?: string): Promise<void>;
-  /** Deletes a checkpoint. False when this driver cannot delete one. */
+  /** The secret that signs the parent session: SANDPIT_SESSION_SECRET, or one made once into SANDPIT_DATA/secret. */
+  secret(): string;
+  /** Deletes a checkpoint. False when it was not there or could not be deleted. */
   deleteCheckpoint(name: string, id: string): Promise<boolean>;
+  /** Keeps the Line's own copy of a game's newest working playable (one file a game), for the watch page. */
+  keepPlayable(gameId: number, dotId: number, bytes: Uint8Array): Promise<void>;
+  /** That copy, or null when there is none. */
+  keptPlayable(gameId: number): Uint8Array | null;
   close(): Promise<void>;
 }
 
@@ -109,6 +125,14 @@ function connectorsFromEnv(env: Env, dataDir: string, repoDir: string, db: Db, n
   return createConnectors(config);
 }
 
+/** The settings the pit's builder needs to reach a model, as `NAME=value` words for env(1). */
+function pitModelEnv(env: Env): string[] {
+  const names = ['SANDPIT_CONNECTORS', 'SANDPIT_GATEWAY', 'SANDPIT_CONN_ANTHROPIC', 'SANDPIT_MODEL_BUILDER'];
+  // Direct mode is for laptop development alone; a real Sprite never holds a key.
+  if (env.SANDPIT_CONNECTORS === 'direct') names.push('ANTHROPIC_API_KEY');
+  return names.filter((name) => typeof env[name] === 'string' && env[name] !== '').map((name) => `${name}=${env[name] ?? ''}`);
+}
+
 export function createWorld(options: WorldOptions): World {
   const env = options.env;
   const repoDir = options.repoDir ?? repoRoot();
@@ -118,15 +142,18 @@ export function createWorld(options: WorldOptions): World {
   const pitMjs = join(repoDir, 'apps', 'pit', 'dist', 'pit.mjs');
   const limiter = options.limiter ?? createOpsLimiter();
   const db = openDb(join(dataDir, 'line.db'));
-  const now = () => new Date().toISOString();
+  const now = options.now ?? (() => new Date().toISOString());
+  let secret: string | null = null;
 
   const base = createDriverFromEnv({ ...env, SANDPIT_DATA: dataDir }, {
     limiter,
     // The local pit: the bundled pit service, run with the Sprite's own environment.
-    serviceCommand: () => ({ cmd: process.execPath, args: [pitMjs, 'serve'] }),
+    // A Sprite's service sees nothing of this process; the model settings are handed over by name.
+    serviceCommand: () => ({ cmd: '/usr/bin/env', args: [...pitModelEnv({ ...env, ...(options.pitEnv ?? {}) }), process.execPath, pitMjs, 'serve'] }),
   });
   const driver = options.wrapDriver ? options.wrapDriver(base) : base;
-  const connectors = connectorsFromEnv(env, dataDir, repoDir, db, now);
+  const made = connectorsFromEnv(env, dataDir, repoDir, db, now);
+  const connectors = options.wrapConnectors ? options.wrapConnectors(made) : made;
   const pit = createPitClient(driver);
 
   // The stand-in keeps every checkpoint as a full copy. A file that is the same as in the checkpoint
@@ -185,7 +212,7 @@ export function createWorld(options: WorldOptions): World {
   }
 
   const world: World = {
-    env, repoDir, dataDir, alias,
+    env, repoDir, dataDir, alias, ...(options.prices ? { prices: options.prices } : {}),
     port: Number(env.SANDPIT_PORT || 8787),
     maxSprites: Number(env.SANDPIT_MAX_SPRITES || 8),
     where: driver.where,
@@ -298,21 +325,41 @@ export function createWorld(options: WorldOptions): World {
     },
 
     async deleteCheckpoint(name, id) {
-      const native = (driver as SpriteDriver & { deleteCheckpoint?: (name: string, id: string) => Promise<unknown> }).deleteCheckpoint;
-      if (typeof native === 'function') {
-        await native.call(driver, name, id);
+      try {
+        await driver.deleteCheckpoint(name, id);
+        if (thinBase.get(name) === join(dataDir, 'sprites', name, 'checkpoints', id)) thinBase.delete(name);
         return true;
+      } catch {
+        return false;
       }
-      if (driver.kind !== 'local') return false;
-      // The stand-in keeps each checkpoint as a folder and a line in meta.json.
-      const dir = join(dataDir, 'sprites', name);
-      const metaFile = join(dir, 'meta.json');
-      const meta = JSON.parse(await readFile(metaFile, 'utf8')) as { checkpoints: { id: string }[] };
-      if (!meta.checkpoints.some((c) => c.id === id)) return false;
-      meta.checkpoints = meta.checkpoints.filter((c) => c.id !== id);
-      await writeFile(metaFile, `${JSON.stringify(meta, null, 2)}\n`);
-      await rm(join(dir, 'checkpoints', id), { recursive: true, force: true });
-      return true;
+    },
+
+    async keepPlayable(gameId, dotId, bytes) {
+      const dir = join(dataDir, 'playables');
+      mkdirSync(dir, { recursive: true });
+      const tmp = join(dir, `${gameId}.tmp`);
+      writeFileSync(tmp, bytes);
+      renameSync(tmp, join(dir, `${gameId}.html`));
+      db.kvSet(`playable:${gameId}`, String(dotId));
+    },
+
+    keptPlayable(gameId) {
+      const file = join(dataDir, 'playables', `${gameId}.html`);
+      return existsSync(file) ? new Uint8Array(readFileSync(file)) : null;
+    },
+
+    secret() {
+      if (secret !== null) return secret;
+      const given = env.SANDPIT_SESSION_SECRET;
+      if (given && given.length >= 32) return (secret = given);
+      const file = join(dataDir, 'secret');
+      if (existsSync(file)) {
+        const kept = readFileSync(file, 'utf8').trim();
+        if (kept.length >= 32) return (secret = kept);
+      }
+      const fresh = randomBytes(32).toString('hex');
+      writeFileSync(file, `${fresh}\n`, { mode: 0o600 });
+      return (secret = fresh);
     },
 
     async close() {

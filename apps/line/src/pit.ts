@@ -16,7 +16,7 @@ export class PitError extends Error {
 export interface PitState { game: unknown; hasRules: boolean; head: string | null; files: { path: string; sha256: string }[] }
 export interface PitHealth { ok: boolean; bootId: string; kit: string | null; game: string | null }
 export interface ApplyAnswer { ok: boolean; errors?: string[]; code?: string; buildMs: number; commit?: string | null }
-export interface BuildDone { type: 'done'; ok: boolean; turns: number; seconds: number; usd: number; summary: string; reason?: string }
+export interface BuildDone { type: 'done'; ok: boolean; turns: number; seconds: number; usd: number; summary: string; reason?: string; measured?: boolean }
 export type BuildEvent = { type: 'step'; text: string } | { type: 'tool'; name: string; ms: number } | BuildDone;
 
 export interface Pit {
@@ -27,7 +27,7 @@ export interface Pit {
   state(sprite: string): Promise<PitState>;
   apply(sprite: string, patch: JsonPatch, sentence: string, dotId: number): Promise<ApplyAnswer>;
   build(sprite: string, body: { sentence: string; dotId: number; budget: Budget; notebookWords: string[] }, onEvent: (ev: BuildEvent) => void): Promise<BuildDone>;
-  playtest(sprite: string): Promise<PlaytestVerdict>;
+  playtest(sprite: string, keys?: unknown[]): Promise<PlaytestVerdict>;
   pack(sprite: string): Promise<Uint8Array | null>;
   getFile(sprite: string, path: string): Promise<Uint8Array | null>;
   putFile(sprite: string, path: string, bytes: Uint8Array): Promise<{ ok: boolean; error?: string }>;
@@ -92,21 +92,38 @@ export function createPitClient(driver: SpriteDriver): Pit {
       const failed: BuildDone = { type: 'done', ok: false, turns: 0, seconds: 0, usd: 0, summary: '', reason: 'model-failed' };
       const res = await call(sprite, '/build', json(body), (body.budget.seconds + 30) * 1000);
       if (!res.ok || !res.body) return failed;
-      const text = await res.text();
       let done: BuildDone | null = null;
-      for (const part of text.split('\n\n')) {
+      const take = (part: string): void => {
         const line = part.trim();
-        if (!line.startsWith('data: ')) continue;
+        if (!line.startsWith('data: ')) return;
         try {
           const ev = JSON.parse(line.slice(6)) as BuildEvent;
           if (ev.type === 'done') done = ev;
           onEvent(ev);
         } catch { /* a broken line is skipped */ }
-      }
+      };
+      // Events are passed on as they arrive, so the child sees each step while it happens.
+      const reader = res.body.getReader();
+      const decoder = new TextDecoder();
+      let buffer = '';
+      try {
+        for (;;) {
+          const chunk = await reader.read();
+          if (chunk.done) break;
+          buffer += decoder.decode(chunk.value, { stream: true });
+          let cut = buffer.indexOf('\n\n');
+          while (cut >= 0) {
+            take(buffer.slice(0, cut));
+            buffer = buffer.slice(cut + 2);
+            cut = buffer.indexOf('\n\n');
+          }
+        }
+        take(buffer);
+      } catch { /* a stream that stopped early has no done event */ }
       return done ?? failed;
     },
-    async playtest(sprite) {
-      const res = await call(sprite, '/playtest', json({}));
+    async playtest(sprite, keys) {
+      const res = await call(sprite, '/playtest', json(keys && keys.length > 0 ? { keys } : {}));
       if (!res.ok) throw new PitError('pit-refused', res.status, 'the pit did not run the play-test');
       return (await res.json()) as PlaytestVerdict;
     },

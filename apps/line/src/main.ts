@@ -1,6 +1,10 @@
 // Starts the Line: the world from the environment, one local pit, the HTTP server.
 import { serve } from '@hono/node-server';
+import { tidyPairs } from './both.js';
+import { newSetupCode } from './grownups.js';
 import { resetIdle } from './guest.js';
+import { purgeNotebook } from './notebook.js';
+import { recover } from './recover.js';
 import { createApp } from './server.js';
 import { createWorld } from './world.js';
 import type { Env, World, WorldOptions } from './world.js';
@@ -16,15 +20,19 @@ export interface RunningLine {
 export async function startLine(env: Env, options: Omit<WorldOptions, 'env'> & { port?: number; pit?: boolean } = {}): Promise<RunningLine> {
   const world = createWorld({ ...options, env });
   if (options.pit !== false) await world.ensurePit(world.pitName());
-  // Visits left open by an earlier run are ended; their forks go back to `ready`.
-  await resetIdle(world, -1).catch(() => 0);
+  // What an earlier run left in the middle is put right: a cut-short change, open visits, a half-made pair.
+  await recover(world).catch(() => []);
   const app = createApp(world);
   const wanted = options.port ?? world.port;
   const { server, port } = await new Promise<{ server: ReturnType<typeof serve>; port: number }>((done, fail) => {
     const s = serve({ fetch: app.fetch, port: wanted, hostname: env.SANDPIT_HOST || '127.0.0.1' }, (info) => done({ server: s, port: info.port }));
     s.on('error', fail);
   });
-  const timer = setInterval(() => { void resetIdle(world).catch(() => 0); }, 60_000);
+  const timer = setInterval(() => {
+    void resetIdle(world).catch(() => 0);
+    void tidyPairs(world).catch(() => 0);
+    try { purgeNotebook(world); } catch { /* tried again next minute */ }
+  }, 60_000);
   timer.unref();
   return {
     world, port, url: `http://localhost:${port}`,
@@ -39,6 +47,8 @@ export async function startLine(env: Env, options: Omit<WorldOptions, 'env'> & {
 if (process.argv[1] && import.meta.url === new URL(`file://${process.argv[1]}`).href) {
   const line = await startLine(process.env);
   process.stdout.write(`the Line is at ${line.url} (${line.world.where})\n`);
+  // A new install prints its one-time setup link; the code is good once and for a day.
+  if (line.world.db.kvGet('setup.state') === null) process.stdout.write(`grown-up setup: ${line.url}/grown-ups?setup=${newSetupCode(line.world)}\n`);
   const stop = (): void => { void line.close().then(() => process.exit(0)); };
   process.once('SIGINT', stop);
   process.once('SIGTERM', stop);

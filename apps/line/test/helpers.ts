@@ -8,7 +8,7 @@ import type { SayEvent } from '@sandpit/core';
 import type { SpriteDriver } from '@sandpit/drivers';
 import type { Hono } from 'hono';
 import { createApp, createWorld, prepareBuilds, repoRoot } from '../src/index.js';
-import type { World } from '../src/index.js';
+import type { World, WorldOptions } from '../src/index.js';
 
 export const repoDir = repoRoot();
 const made: string[] = [];
@@ -102,12 +102,12 @@ export interface TestLine {
   close(): Promise<void>;
 }
 
-const RECORDED = ['create', 'destroy', 'start', 'stop', 'checkpoint', 'listCheckpoints', 'restore', 'fork', 'exec', 'bootId', 'writeFile', 'readFile'];
+const RECORDED = ['create', 'destroy', 'start', 'stop', 'checkpoint', 'listCheckpoints', 'restore', 'fork', 'exec', 'bootId', 'writeFile', 'readFile', 'deleteCheckpoint'];
 
 /** A Line over a new temp data folder, with its pit made. Driver calls are recorded. */
-export async function makeLine(prefix: string, options: { env?: Record<string, string>; needMb?: number; pit?: boolean } = {}): Promise<TestLine> {
+export async function makeLine(prefix: string, options: { env?: Record<string, string>; needMb?: number; pit?: boolean; wrapConnectors?: WorldOptions['wrapConnectors']; now?: () => string; pitEnv?: Record<string, string>; dataDir?: string; prices?: WorldOptions['prices']; limiter?: WorldOptions['limiter'] } = {}): Promise<TestLine> {
   const { kitTgz } = sharedBuilds();
-  const dataDir = tempData(prefix, options.needMb);
+  const dataDir = options.dataDir ?? tempData(prefix, options.needMb);
   const calls: string[] = [];
   const failNext = new Map<string, number>();
   const wrapDriver = (driver: SpriteDriver): SpriteDriver => new Proxy(driver, {
@@ -128,6 +128,7 @@ export async function makeLine(prefix: string, options: { env?: Record<string, s
   const world = createWorld({
     env: { SANDPIT_DRIVER: 'local', SANDPIT_CONNECTORS: 'local', SANDPIT_DATA: dataDir, SANDPIT_ALIAS: 'sample', SANDPIT_KIT_TGZ: kitTgz, ...(options.env ?? {}) },
     wrapDriver,
+    ...(options.wrapConnectors ? { wrapConnectors: options.wrapConnectors } : {}), ...(options.now ? { now: options.now } : {}), ...(options.pitEnv ? { pitEnv: options.pitEnv } : {}), ...(options.prices ? { prices: options.prices } : {}), ...(options.limiter ? { limiter: options.limiter } : {}),
   });
   if (options.pit !== false) await world.ensurePit(world.pitName());
   return { world, app: createApp(world), dataDir, calls, failNext, close: () => world.close() };
@@ -156,4 +157,18 @@ export function dotOf(events: SayEvent[]): { id: number; works: boolean; path: s
   const ev = events.find((e) => e.type === 'dot');
   if (ev?.type !== 'dot') throw new Error(`no dot in ${JSON.stringify(events)}`);
   return ev.dot;
+}
+
+/** A POST as the grown-up page sends it: the header and the Line's own Origin. */
+export async function grown(app: Hono, path: string, body: unknown = {}, cookie?: string, extra: Record<string, string> = {}): Promise<Response> {
+  return app.request(`http://localhost${path}`, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json', 'x-sandpit': '1', origin: 'http://localhost', ...(cookie ? { cookie } : {}), ...extra },
+    body: JSON.stringify(body),
+  });
+}
+
+/** The `name=value` of a cookie a response set, or '' when it set none. */
+export function cookieFrom(res: Response): string {
+  return (res.headers.get('set-cookie') ?? '').split(';')[0] ?? '';
 }

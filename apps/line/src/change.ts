@@ -1,28 +1,35 @@
 // One sentence, start to finish: filter, sort, budget, save, change, play-test, save, dot.
 // The order of work is hackathon/specs/contracts.md section 8; every decision is made by packages/core.
 import {
-  FILTER_HEARD_TEXT, MAX_OPS_MODEL, actText, activeOrder, afterModel, budgetFor, causeOfSchemaErrors, causeOfVerdict, checkFilter, checkPatch,
-  cost, createMeter, deletePreCheckpoint, dotCheckpoint, dotColor, errorText, guestMay, guestSentence, lastWorkingBefore, line, preCheckpoint,
-  quickPrompt, parseQuickAnswer, readBack, reviewFor, rulePath, shouldGoBack, sortAs, sortSentence, sorterPrompt, stepText, summarise, viewDots,
+  FILTER_HEARD_TEXT, MAX_OPS_MODEL, acceptWord, actText, activeOrder, afterModel, budgetFor, causeOfSchemaErrors, causeOfVerdict, checkFilter, checkPatch,
+  consentAllows, cost, createMeter, deletePreCheckpoint, dotCheckpoint, dotColor, errorText, filterOk, guestMay, guestSentence, isBig, isLooksChange,
+  lastWorkingBefore, line, parseQuickAnswer, preCheckpoint, publishAsk, quickPrompt, readBack, reviewFor, rulePath, sameGame, shouldFire, shouldGoBack,
+  sortAs, sortSentence, sorterPrompt, stepText, summarise, viewDots,
 } from '@sandpit/core';
-import type { Category, ChangePath, ErrorCause, Game, JsonPatch, OrderKey, PlaytestVerdict, SayEvent, SortCtx, SortResult } from '@sandpit/core';
+import type {
+  Category, ChangePath, DotKind, ErrorCause, Game, JsonPatch, Meter, OrderKey, OrderRow, PendingChange, PlaytestVerdict, RuleResult, SayEvent, SortCtx, SortResult,
+} from '@sandpit/core';
 import { validateGame } from '@sandpit/kit/schema';
+import { bothWays, keepNeither, keepPair } from './both.js';
 import type { DotFull } from './db.js';
+import { useDrawing } from './folder.js';
 import { MoveError, dropAhead, memoryGoBack, moveLocked, reconcile, targetDot } from './moves.js';
 import { PitError } from './pit.js';
+import type { PitState } from './pit.js';
 import { currentDot, gameSha, lineDots, pitState, playtest, readGame } from './scope.js';
 import type { Scope } from './scope.js';
+import { speakable } from './spoken.js';
 import type { World } from './world.js';
 
 export type Emit = (ev: SayEvent) => void;
 export interface SayInput { text: string; heardRaw?: string; as?: Category; choice?: number }
 
-const QUICK_MODEL = 'claude-haiku-5-5';
+export const QUICK_MODEL = 'claude-haiku-5-5';
 const sleep = (ms: number) => new Promise<void>((done) => setTimeout(done, ms));
 
-interface Session { lastSentence?: { text: string; as: Category; dotId?: number }; lastTarget?: string; lastFiredOrder?: string }
+export interface Session { lastSentence?: { text: string; as: Category; dotId?: number }; lastTarget?: string; lastFiredOrder?: string; readAloudAct?: boolean }
 const sessions = new WeakMap<World, Map<string, Session>>();
-function session(world: World, scope: string): Session {
+export function session(world: World, scope: string): Session {
   let map = sessions.get(world);
   if (!map) sessions.set(world, (map = new Map()));
   let one = map.get(scope);
@@ -30,12 +37,14 @@ function session(world: World, scope: string): Session {
   return one;
 }
 
-function modelText(content: unknown[]): string {
+export function modelText(content: unknown[]): string {
   return content.map((block) => (typeof block === 'object' && block !== null && (block as { type?: unknown }).type === 'text' ? String((block as { text?: unknown }).text ?? '') : '')).join('');
 }
 
-function words(world: World): string[] {
-  return (world.db.notebook().words as { word: string; crossed_at: string | null }[]).filter((w) => w.crossed_at === null).map((w) => w.word);
+/** The child's words that are not crossed out. Guests have none of them. */
+export function activeWords(world: World, s?: Scope): string[] {
+  if (s?.visitor) return [];
+  return world.db.wordRows().filter((w) => w.crossedAt === null).map((w) => w.word);
 }
 
 function childError(cause: ErrorCause, game: Game | null): string {
@@ -70,11 +79,13 @@ export async function fileDot(world: World, s: Scope, dot: DotFull, playable: Ui
       await sleep(100 * (i + 1));
     }
   }
+  // The Line keeps its own copy of the child's newest working game, for the watch page.
+  if (playable !== null && s.scope === 'me') await world.keepPlayable(s.game.id, dot.id, playable).catch(() => undefined);
   // What is still missing is retried by the nightly tidy-up and shown as "not filed yet".
   world.db.kvSet(`filing:${dot.id}`, JSON.stringify(record));
 }
 
-async function checkpointWithRetry(world: World, sprite: string, id: string, comment: string, tries: number): Promise<boolean> {
+export async function checkpointWithRetry(world: World, sprite: string, id: string, comment: string, tries: number): Promise<boolean> {
   for (let i = 0; i < tries; i += 1) {
     try {
       await world.checkpoint(sprite, id, comment);
@@ -86,13 +97,217 @@ async function checkpointWithRetry(world: World, sprite: string, id: string, com
   return false;
 }
 
-export interface ChangeResult { dot: DotFull | null; error?: string }
+/** The spend of one change: the meter, and whether every turn had a known price. */
+export interface Spend { meter: Meter; measured: boolean }
+
+export function newSpend(s: Scope): Spend {
+  return { meter: createMeter(budgetFor(s.visitor ? 'guest' : 'me')), measured: true };
+}
+
+export interface QuickTry { patch: JsonPatch | null; game: Game | null; summary: string }
+
+/** The one call of the quick path. The answer is read strictly and the patch is checked; nothing is applied here. */
+export async function quickTry(world: World, sentence: string, game: Game, hasRules: boolean, drawings: string[], words: string[], lines: string[], spend: Spend): Promise<QuickTry> {
+  const none: QuickTry = { patch: null, game: null, summary: '' };
+  const model = world.connectors.model;
+  const prompt = quickPrompt(sentence, game, hasRules, words, lines);
+  const quickModel = world.env.SANDPIT_MODEL_QUICK || QUICK_MODEL;
+  try {
+    const started = Date.now();
+    const answer = await model.message({ model: quickModel, system: prompt.system, messages: [{ role: 'user', content: prompt.user }], max_tokens: prompt.maxTokens, timeoutMs: prompt.timeoutMs, retry: false });
+    const turnCost = cost(quickModel, answer.usage, world.prices);
+    if (turnCost === null) spend.measured = false;
+    spend.meter.turn((Date.now() - started) / 1000, turnCost);
+    const quick = parseQuickAnswer(modelText(answer.content));
+    if (quick.kind !== 'patch') return none;
+    const checked = checkPatch(quick.patch, game, { maxOps: MAX_OPS_MODEL, drawings, validate: validateGame });
+    return checked.ok ? { patch: checked.patch, game: checked.game, summary: quick.summary } : none;
+  } catch {
+    spend.meter.turn(0, null);
+    spend.measured = false;
+    return none;
+  }
+}
+
+export interface BuildInput {
+  sprite: string;
+  sentence: string;
+  dotId: number;
+  game: Game;
+  hasRules: boolean;
+  drawings: string[];
+  words: string[];
+  /** The rule path's patch, when the sentence matched a rule. */
+  rule: Pick<RuleResult, 'patch' | 'summary'> | null;
+  /** A quick answer that was already asked for. */
+  quick?: QuickTry;
+  /** Lines added to the quick prompt (a different way). */
+  quickLines?: string[];
+  /** A quick answer that gives this very game is not a different way. */
+  notSameAs?: Game;
+  /** What the builder is told, when it is not the sentence alone. */
+  builderSentence?: string;
+  step: (text: string) => void;
+  spend: Spend;
+}
+
+export type BuildResult =
+  | { ok: true; path: ChangePath; patch: JsonPatch | null; summary: string; verdict: PlaytestVerdict }
+  | { ok: false; cause: ErrorCause; same?: boolean };
+
+/**
+ * Steps 5 and 6 on one machine: rule, then quick, then builder; the play-test; and the builder once
+ * more after a failed rule or quick change when the budget allows. Throws PitError when the pit is gone.
+ */
+export async function buildOn(world: World, input: BuildInput): Promise<BuildResult> {
+  const { pit } = world;
+  const { sprite, sentence, dotId, game, step, spend } = input;
+  const hasModel = world.connectors.model.available();
+  let path: ChangePath | null = null;
+  let patch: JsonPatch | null = null;
+  let summary = '';
+  let failure: ErrorCause | null = null;
+
+  const builder = async (): Promise<void> => {
+    const done = await pit.build(sprite, { sentence: (input.builderSentence ?? sentence).slice(0, 200), dotId, budget: spend.meter.left(), notebookWords: input.words }, (ev) => { if (ev.type === 'step') step(ev.text); });
+    for (let i = 0; i < done.turns; i += 1) spend.meter.turn(done.seconds / Math.max(1, done.turns), done.usd / Math.max(1, done.turns));
+    if (done.measured === false) spend.measured = false;
+    if (!done.ok) {
+      // A builder that stopped early counts as a change only when it left the project different.
+      const after = await pitState(world, sprite);
+      const changed = JSON.stringify(after?.files ?? null) !== JSON.stringify(startFiles);
+      if (!changed) {
+        const reason = done.reason ?? '';
+        failure = { code: reason === 'budget-turns' || reason === 'budget-seconds' || reason === 'budget-usd' || reason === 'no-model' ? reason : 'no-model' } as ErrorCause;
+        return;
+      }
+    }
+    path = 'builder';
+    if (done.summary !== '') summary = done.summary;
+  };
+  const startFiles = (await pitState(world, sprite))?.files ?? null;
+
+  if (input.rule) {
+    step(stepText({ kind: 'phase', name: 'rule-matched' }));
+    const applied = await pit.apply(sprite, input.rule.patch, sentence, dotId);
+    if (applied.ok) {
+      path = 'rule';
+      patch = input.rule.patch;
+      summary = input.rule.summary;
+    } else {
+      failure = applied.code === 'schema' || applied.code === 'bad-settings' ? causeOfSchemaErrors(applied.errors ?? []) : { code: (applied.code as ErrorCause['code'] | undefined) ?? 'not-built' };
+      if (applied.code === 'no-game' || applied.code === 'kit-missing' || applied.code === 'tool-broken' || applied.code === 'not-built') {
+        return { ok: false, cause: causeOfVerdict(await playtest(world, sprite)) ?? { code: 'not-built' } };
+      }
+    }
+  }
+  if (path === null && hasModel) {
+    step(stepText({ kind: 'phase', name: 'quick-chosen' }));
+    const lines = input.quickLines ?? [];
+    let quick = input.quick ?? await quickTry(world, sentence, game, input.hasRules, input.drawings, input.words, lines, spend);
+    if (quick.patch && input.notSameAs && sameGame(quick.game, input.notSameAs)) {
+      quick = await quickTry(world, sentence, game, input.hasRules, input.drawings, input.words, [...lines, 'Your last answer was the same as the other one.'], spend);
+      if (quick.patch && sameGame(quick.game, input.notSameAs)) return { ok: false, cause: { code: 'no-model' }, same: true };
+    }
+    if (quick.patch) {
+      const applied = await pit.apply(sprite, quick.patch, sentence, dotId);
+      if (applied.ok) {
+        path = 'quick';
+        patch = quick.patch;
+        summary = quick.summary;
+      }
+    }
+  }
+  if (path === null && hasModel && spend.meter.over() === null) {
+    step(stepText({ kind: 'phase', name: 'builder-start' }));
+    await builder();
+  }
+  if (path === null) return { ok: false, cause: failure ?? { code: hasModel ? 'budget-turns' : 'no-model' } };
+
+  // 6. The play-test decides whether it works. A failed rule or quick change gets the builder once.
+  step(stepText({ kind: 'phase', name: 'playtest' }));
+  let verdict = await playtest(world, sprite);
+  if (!verdict.works && (path as ChangePath) !== 'builder' && hasModel && spend.meter.over() === null) {
+    step(stepText({ kind: 'phase', name: 'takeover' }));
+    try {
+      await builder();
+    } catch { /* the verdict below says what is true */ }
+    verdict = await playtest(world, sprite);
+  }
+  return { ok: true, path: path as ChangePath, patch, summary, verdict };
+}
+
+export interface DotSpec {
+  id: number; kind: DotKind; sentence: string; heardRaw: string | null; path: ChangePath | null; patch: JsonPatch | null; summary: string;
+  verdict: PlaytestVerdict; steps: string[]; t0: number; spend: Spend | null; sprite: string; parent: number | null;
+  /** False for the second way of a pair, which lives on its own machine until it is kept. */
+  current: boolean;
+}
+
+/** Step 7: saves the machine as `d<id>` and writes the dot. Null when the save could not be taken. */
+export async function saveDot(world: World, s: Scope, spec: DotSpec): Promise<DotFull | null> {
+  const { db } = world;
+  const checkpointId = dotCheckpoint(spec.id);
+  if (!(await checkpointWithRetry(world, spec.sprite, checkpointId, spec.sentence.slice(0, 100), 3))) return null;
+  const after = await pitState(world, spec.sprite);
+  const before = lineDots(world, s);
+  const used = spec.spend?.meter.used() ?? { turns: 0, seconds: 0, usd: 0 };
+  const measured = spec.spend?.measured ?? true;
+  return db.tx(() => {
+    const made = db.insertDot({
+      id: spec.id, gameId: s.game.id, seq: Math.max(0, ...before.map((d) => d.seq)) + 1, kind: spec.kind, sentence: spec.sentence, heardRaw: spec.heardRaw, path: spec.path,
+      summary: spec.summary, works: spec.verdict.works, verdict: spec.verdict, holderSprite: spec.sprite, checkpointId, scope: 'machine', parentDot: spec.parent,
+      createdAt: world.now(), msTotal: Date.now() - spec.t0, usd: measured ? used.usd : 0, steps: spec.steps, color: dotColor(spec.sentence, spec.patch), whereRan: world.where,
+    });
+    if (spec.current) {
+      db.setGame(s.game.id, { currentDot: spec.id });
+      db.kvSet(`at:${spec.sprite}`, String(spec.id));
+    }
+    const sha = gameSha(after);
+    if (sha) db.kvSet(`sha:${spec.id}`, sha);
+    // The cost is a number when every turn had a known price, and null when it was not measured.
+    db.kvSet(`cost:${spec.id}`, JSON.stringify({ usd: measured ? used.usd : null, turns: used.turns, seconds: Math.round(used.seconds * 10) / 10 }));
+    if (s.visitor && s.counted) {
+      const v = db.visitor(s.visitor.id);
+      if (v) db.setVisitor(v.id, { changes: v.changes + 1, usd: v.usd + used.usd, lastSeenAt: world.now() });
+    }
+    return made;
+  });
+}
+
+export interface ChangePlan { state: PitState; game: Game; rule: RuleResult | null; quick?: QuickTry; spend: Spend; drawings: string[] }
+export interface ChangeOpts { kind?: DotKind; keepPre?: boolean; plan?: ChangePlan }
+export interface ChangeResult { dot: DotFull | null; error?: string; plan?: ChangePlan; patch?: JsonPatch | null }
+
+/**
+ * Reads the machine and works out what the rule path would do, with no call that changes anything.
+ * With `ask` a quick answer is fetched too, so code can tell a big change or a looks change before it starts.
+ */
+export async function planChange(world: World, s: Scope, sentence: string, ask = false): Promise<ChangePlan | { error: string }> {
+  const sess = session(world, s.scope);
+  const read = await readGame(world, s.sprite);
+  if (!read.state) return { error: childError({ code: 'pit-unreachable' }, read.game) };
+  if (!read.valid || !read.game) {
+    const verdict = await playtest(world, s.sprite);
+    return { error: childError(causeOfVerdict(verdict) ?? { code: 'bad-settings' }, read.game) };
+  }
+  const drawings = read.state.files.map((f) => f.path).filter((p) => p.startsWith('drawings/'));
+  // The rule path is plain code, so what it will do is known before anything is saved.
+  const rule = rulePath(sentence, read.game, sess.lastTarget !== undefined ? { lastTarget: sess.lastTarget } : {});
+  const plan: ChangePlan = { state: read.state, game: read.game, rule, spend: newSpend(s), drawings };
+  if (ask && !rule && world.connectors.model.available()) plan.quick = await quickTry(world, sentence, read.game, read.state.hasRules, drawings, activeWords(world, s), [], plan.spend);
+  return plan;
+}
+
+function pendingKey(sprite: string): string {
+  return `changing:${sprite}`;
+}
 
 /**
  * Makes one change. The caller holds the scope's lock.
  * Steps 3 to 9 of the order of work; the sentence has already passed the filter and the sorter.
  */
-export async function changeLocked(world: World, s: Scope, sentence: string, heardRaw: string | null, emit: Emit): Promise<ChangeResult> {
+export async function changeLocked(world: World, s: Scope, sentence: string, heardRaw: string | null, emit: Emit, opts: ChangeOpts = {}): Promise<ChangeResult> {
   const t0 = Date.now();
   const { db, pit } = world;
   const sess = session(world, s.scope);
@@ -113,25 +328,11 @@ export async function changeLocked(world: World, s: Scope, sentence: string, hea
     const may = guestMay('change', visitor, world.now());
     if (!may.ok) return stop(may.childText);
   }
-  const budget = budgetFor(s.visitor ? 'guest' : 'me');
-  const meter = createMeter(budget);
-  const model = world.connectors.model;
-  const hasModel = model.available();
-
-  const read = await readGame(world, s.sprite);
-  if (!read.state) return stop(childError({ code: 'pit-unreachable' }, read.game));
-  if (!read.valid || !read.game) {
-    const verdict = await playtest(world, s.sprite);
-    return stop(childError(causeOfVerdict(verdict) ?? { code: 'bad-settings' }, read.game));
-  }
-  const game = read.game;
-  const drawings = read.state.files.map((f) => f.path).filter((p) => p.startsWith('drawings/'));
-
-  // The rule path is plain code, so what it will do is known before anything is saved.
-  const rule = rulePath(sentence, game, sess.lastTarget !== undefined ? { lastTarget: sess.lastTarget } : {});
-  if (rule?.note !== undefined) {
-    return stop(rule.childText ?? childError({ code: rule.note }, game));
-  }
+  const planned = opts.plan ?? await planChange(world, s, sentence);
+  if ('error' in planned) return stop(planned.error);
+  const { game, rule, spend } = planned;
+  const hasModel = world.connectors.model.available();
+  if (rule?.note !== undefined) return stop(rule.childText ?? childError({ code: rule.note }, game));
   if (!rule && !hasModel) return stop(childError({ code: 'no-model' }, game));
 
   // 4. Save before the change.
@@ -139,114 +340,54 @@ export async function changeLocked(world: World, s: Scope, sentence: string, hea
   const pre = preCheckpoint(id);
   step(stepText({ kind: 'phase', name: 'pre-checkpoint' }));
   if (!(await checkpointWithRetry(world, s.sprite, pre, `before: ${sentence.slice(0, 100)}`, 1))) return stop(childError({ code: 'checkpoint-failed' }, game));
+  // A change that is cut short is found by this note when the Line starts again.
+  db.kvSet(pendingKey(s.sprite), JSON.stringify({ scope: s.scope, sprite: s.sprite, gameId: s.game.id, dotId: id, sentence, at: world.now() } satisfies PendingChange));
   const undo = async (childText: string): Promise<ChangeResult> => {
     // Nothing was changed, so the save taken for it is not needed.
-    await world.deleteCheckpoint(s.sprite, pre).catch(() => false);
+    await world.deleteCheckpoint(s.sprite, pre);
+    db.kvDel(pendingKey(s.sprite));
     return stop(childText);
   };
 
-  // 5. The path: rule, then quick, then builder.
-  let path: ChangePath | null = null;
-  let patch: JsonPatch | null = null;
-  let summary = '';
-  let failure: ErrorCause | null = null;
+  // 5 and 6. The path, then the play-test.
+  let built;
   try {
-    if (rule) {
-      step(stepText({ kind: 'phase', name: 'rule-matched' }));
-      const applied = await pit.apply(s.sprite, rule.patch, sentence, id);
-      if (applied.ok) {
-        path = 'rule';
-        patch = rule.patch;
-        summary = rule.summary;
-        if (rule.target !== undefined) sess.lastTarget = rule.target;
-      } else {
-        failure = applied.code === 'schema' || applied.code === 'bad-settings' ? causeOfSchemaErrors(applied.errors ?? []) : { code: (applied.code as ErrorCause['code'] | undefined) ?? 'not-built' };
-        if (applied.code === 'no-game' || applied.code === 'kit-missing' || applied.code === 'tool-broken' || applied.code === 'not-built') {
-          const cause = causeOfVerdict(await playtest(world, s.sprite));
-          return await undo(childError(cause ?? { code: 'not-built' }, game));
-        }
-      }
-    }
-    if (path === null && hasModel) {
-      step(stepText({ kind: 'phase', name: 'quick-chosen' }));
-      const prompt = quickPrompt(sentence, game, read.state.hasRules, words(world));
-      const quickModel = world.env.SANDPIT_MODEL_QUICK || QUICK_MODEL;
-      try {
-        const started = Date.now();
-        const answer = await model.message({ model: quickModel, system: prompt.system, messages: [{ role: 'user', content: prompt.user }], max_tokens: prompt.maxTokens, timeoutMs: prompt.timeoutMs, retry: false });
-        meter.turn((Date.now() - started) / 1000, cost(quickModel, answer.usage));
-        const quick = parseQuickAnswer(modelText(answer.content));
-        if (quick.kind === 'patch') {
-          const checked = checkPatch(quick.patch, game, { maxOps: MAX_OPS_MODEL, drawings, validate: validateGame });
-          if (checked.ok) {
-            const applied = await pit.apply(s.sprite, checked.patch, sentence, id);
-            if (applied.ok) {
-              path = 'quick';
-              patch = checked.patch;
-              summary = quick.summary;
-            }
-          }
-        }
-      } catch { /* the builder is tried next */ }
-    }
-    if (path === null && hasModel && meter.over() === null) {
-      step(stepText({ kind: 'phase', name: 'builder-start' }));
-      const done = await pit.build(s.sprite, { sentence, dotId: id, budget: meter.left(), notebookWords: words(world) }, (ev) => { if (ev.type === 'step') step(ev.text); });
-      for (let i = 0; i < done.turns; i += 1) meter.turn(done.seconds / Math.max(1, done.turns), done.usd / Math.max(1, done.turns));
-      path = 'builder';
-      summary = done.summary;
-    }
+    built = await buildOn(world, {
+      sprite: s.sprite, sentence, dotId: id, game, hasRules: planned.state.hasRules, drawings: planned.drawings, words: activeWords(world, s), rule,
+      ...(planned.quick ? { quick: planned.quick } : {}), step, spend,
+    });
   } catch (err) {
-    if (!(err instanceof PitError)) throw err;
-    return await undo(childError({ code: 'pit-unreachable' }, game));
+    if (!(err instanceof PitError)) { db.kvDel(pendingKey(s.sprite)); throw err; }
+    return undo(childError({ code: 'pit-unreachable' }, game));
   }
-  if (path === null) return undo(childError(failure ?? { code: 'no-model' }, game));
-
-  // 6. The play-test decides whether it works. A failed rule or quick change gets the builder once.
-  step(stepText({ kind: 'phase', name: 'playtest' }));
-  let verdict = await playtest(world, s.sprite);
-  if (!verdict.works && path !== 'builder' && hasModel && meter.over() === null) {
-    step(stepText({ kind: 'phase', name: 'takeover' }));
-    try {
-      const done = await pit.build(s.sprite, { sentence, dotId: id, budget: meter.left(), notebookWords: words(world) }, (ev) => { if (ev.type === 'step') step(ev.text); });
-      for (let i = 0; i < done.turns; i += 1) meter.turn(done.seconds / Math.max(1, done.turns), done.usd / Math.max(1, done.turns));
-      path = 'builder';
-      if (done.summary !== '') summary = done.summary;
-    } catch { /* the verdict below says what is true */ }
-    verdict = await playtest(world, s.sprite);
-  }
+  if (!built.ok) return undo(childError(built.cause, game));
+  const { verdict, patch, path } = built;
+  if (path === 'rule' && rule?.target !== undefined) sess.lastTarget = rule.target;
 
   // 7. Save the result. With no save there is no dot: the machine goes back to how it was.
-  const checkpointId = dotCheckpoint(id);
-  if (!(await checkpointWithRetry(world, s.sprite, checkpointId, sentence.slice(0, 100), 3))) {
+  const parent = currentDot(world, s);
+  const summary = built.summary !== '' ? built.summary : patch ? summarise(patch, game) : line('default-summary');
+  const dot = await saveDot(world, s, { id, kind: opts.kind ?? 'change', sentence, heardRaw, path, patch, summary, verdict, steps, t0, spend, sprite: s.sprite, parent: parent?.id ?? null, current: true });
+  if (!dot) {
     try { await world.driver.restore(s.sprite, pre); } catch { /* reported as not saved either way */ }
+    db.kvDel(pendingKey(s.sprite));
     return stop(childError({ code: 'dot-not-saved' }, game));
   }
+  db.kvDel(pendingKey(s.sprite));
   step(stepText({ kind: 'phase', name: 'd-checkpoint' }));
-  if (deletePreCheckpoint({ works: verdict.works })) await world.deleteCheckpoint(s.sprite, pre).catch(() => false);
-
-  const after = await pitState(world, s.sprite);
-  const before = lineDots(world, s);
-  const parent = currentDot(world, s);
-  if (summary === '') summary = patch ? summarise(patch, game) : line('default-summary');
-  const used = meter.used();
-  const dot = db.tx(() => {
-    const made = db.insertDot({
-      id, gameId: s.game.id, seq: Math.max(0, ...before.map((d) => d.seq)) + 1, kind: 'change', sentence, heardRaw, path, summary,
-      works: verdict.works, verdict, holderSprite: s.sprite, checkpointId, scope: 'machine', parentDot: parent?.id ?? null, createdAt: world.now(),
-      msTotal: Date.now() - t0, usd: used.usd, steps, color: dotColor(sentence, patch), whereRan: world.where,
-    });
-    db.setGame(s.game.id, { currentDot: id });
-    db.kvSet(`at:${s.sprite}`, String(id));
-    const sha = gameSha(after);
-    if (sha) db.kvSet(`sha:${id}`, sha);
-    if (s.visitor && s.counted) {
-      const v = db.visitor(s.visitor.id);
-      if (v) db.setVisitor(v.id, { changes: v.changes + 1, usd: v.usd + used.usd, lastSeenAt: world.now() });
-    }
-    return made;
-  });
+  db.setDot(id, { steps });
+  if (opts.keepPre !== true && deletePreCheckpoint({ works: verdict.works })) await world.deleteCheckpoint(s.sprite, pre);
+  db.kvSet(`how:${id}`, JSON.stringify({ before: game, lastTarget: rule?.lastTarget ?? null, patch, path }));
   sess.lastSentence = { text: sentence, as: 'change', dotId: id };
+
+  // A name the child gave is a word to listen for.
+  if (s.scope === 'me' && patch) {
+    for (const op of patch) {
+      if (!op.path.endsWith('/name') || typeof op.value !== 'string') continue;
+      const ok = acceptWord(op.value, db.wordRows().map((w) => w.word), filterOk);
+      if (ok.ok && ok.isNew) db.insertWord(ok.word, 'named', world.now());
+    }
+  }
 
   // The child has started a new branch: a machine that held the old future is let go.
   await dropAhead(world, s);
@@ -254,18 +395,19 @@ export async function changeLocked(world: World, s: Scope, sentence: string, hea
 
   const view = viewDots([dot], id)[0];
   if (view) emit({ type: 'dot', dot: view });
+  const result: ChangeResult = { dot, plan: planned, patch };
 
   if (!verdict.works) {
     // 8. Broken. The dot says so; the standing order decides whether to go back.
     emit({ type: 'error', childText: childError(causeOfVerdict(verdict) ?? { code: 'bad-settings', brokenDot: true }, game) });
-    if (s.scope === 'me') {
+    if (s.scope === 'me' && opts.kind === undefined) {
       const orders = db.orders();
       const order = activeOrder(orders, 'go-back-when-broken');
       const target = shouldGoBack(orders, verdict, lastWorkingBefore(lineDots(world, s), id));
       if (order && target !== null) {
         const receipt = await moveLocked(world, s, { toDot: target, how: 'order' });
         const words = actText('went-back', { said: order.said });
-        db.insertAct({ at: world.now(), kind: 'went-back', text: words?.text ?? '', because: words?.because ?? '', becauseRef: `orders:${order.id}`, dotId: id, moveId: receipt.moveId, outcome: receipt.verdict.works ? 'works' : 'broken', gameId: s.game.id });
+        db.insertAct({ at: world.now(), kind: 'went-back', text: words?.text ?? '', because: words?.because ?? '', becauseRef: `orders:${order.id}`, dotId: id, moveId: receipt.moveId, outcome: receipt.verdict.works ? 'kept' : 'broken', gameId: s.game.id });
         sess.lastFiredOrder = 'go-back-when-broken';
         emit({ type: 'step', text: line('order-went-back') });
         emit({ type: 'moved', move: receipt });
@@ -273,13 +415,29 @@ export async function changeLocked(world: World, s: Scope, sentence: string, hea
         emit({ type: 'step', text: line('order-no-older') });
       }
     }
-    return { dot };
+    return result;
+  }
+
+  // The order to read aloud: the summary may be spoken, and one act a session says so.
+  if (s.scope === 'me') {
+    const orders = db.orders();
+    const aloud = activeOrder(orders, 'read-aloud');
+    if (aloud && shouldFire('read-aloud', { kind: 'dot-made', works: true }, orders)) {
+      speakable(world, s.scope, dot.summary);
+      if (!sess.readAloudAct) {
+        const words = actText('read-aloud', { said: aloud.said });
+        db.insertAct({ at: world.now(), kind: 'read-aloud', text: words?.text ?? '', because: words?.because ?? '', becauseRef: `orders:${aloud.id}`, gameId: s.game.id });
+        sess.readAloudAct = true;
+      }
+    }
   }
 
   // 9. It works. The playable is packed now, while the machine is at this dot; filing goes on after the answer.
-  const playable = await pit.pack(s.sprite).catch(() => null);
-  world.background(fileDot(world, s, dot, playable));
-  return { dot };
+  if (opts.kind === undefined || opts.kind === 'change' || opts.kind === 'drawing') {
+    const playable = await pit.pack(s.sprite).catch(() => null);
+    world.background(fileDot(world, s, dot, playable));
+  }
+  return result;
 }
 
 async function sortWithModel(world: World, text: string, ctx: SortCtx, candidates: Category[]): Promise<SortResult> {
@@ -294,13 +452,75 @@ async function sortWithModel(world: World, text: string, ctx: SortCtx, candidate
   }
 }
 
-interface PendingOrder { key: OrderKey; off: boolean; said: string; at: string }
+type Pending =
+  | { kind: 'order'; key: OrderKey; off: boolean; said: string; at: string }
+  | { kind: 'big'; sentence: string; order: number; said: string; at: string }
+  | { kind: 'drawing'; target: string | null; said: string; at: string };
+
+function yesNo(text: string, as: Category): unknown[] {
+  return [{ label: line('answer-yes'), say: { text, as }, choice: 0 }, { label: line('answer-no'), say: { text, as }, choice: 1 }];
+}
+
+/** A change, with the two orders that act before it starts: ask before a big one, and two ways for looks. */
+async function changeWithOrders(world: World, s: Scope, sentence: string, heardRaw: string | null, emit: Emit, confirmed: boolean): Promise<void> {
+  const { db } = world;
+  if (s.scope !== 'me') { await changeLocked(world, s, sentence, heardRaw, emit); return; }
+  const orders = db.orders();
+  const ask = activeOrder(orders, 'ask-before-big-changes');
+  const two = activeOrder(orders, 'both-ways-for-looks');
+  if (!ask && !two) { await changeLocked(world, s, sentence, heardRaw, emit); return; }
+  const plan = await planChange(world, s, sentence, true);
+  if ('error' in plan) { emit({ type: 'error', childText: plan.error }); return; }
+  if (plan.rule?.note !== undefined) { await changeLocked(world, s, sentence, heardRaw, emit, { plan }); return; }
+  const patch = plan.rule?.patch ?? plan.quick?.patch ?? null;
+  const path: ChangePath = plan.rule ? 'rule' : patch ? 'quick' : 'builder';
+  const hasModel = world.connectors.model.available();
+  // Asking comes before making two ways.
+  if (ask && !confirmed && (plan.rule !== null || hasModel) && shouldFire('ask-before-big-changes', { kind: 'before-change', looks: false, big: isBig(path, patch) }, orders)) {
+    db.kvSet(`pending:${s.scope}`, JSON.stringify({ kind: 'big', sentence, order: ask.id, said: ask.said, at: world.now() } satisfies Pending));
+    session(world, s.scope).lastFiredOrder = 'ask-before-big-changes';
+    emit({ type: 'review', question: line('big-change'), options: yesNo(sentence, 'change') });
+    return;
+  }
+  const looks = plan.rule ? isLooksChange({ looks: plan.rule.looks }, plan.rule.patch) : isLooksChange(null, patch);
+  if (two && shouldFire('both-ways-for-looks', { kind: 'before-change', looks, big: false }, orders)) {
+    session(world, s.scope).lastFiredOrder = 'both-ways-for-looks';
+    await bothWays(world, s, sentence, heardRaw, emit, { order: two, plan });
+    return;
+  }
+  await changeLocked(world, s, sentence, heardRaw, emit, { plan });
+}
+
+function setOrder(world: World, pending: Extract<Pending, { kind: 'order' }>): 'order-yes' | 'order-already' {
+  const { db } = world;
+  const have = activeOrder(db.orders(), pending.key);
+  if (pending.off && have) db.raw.prepare('UPDATE orders SET crossed_at = ? WHERE id = ?').run(world.now(), have.id);
+  else if (!pending.off && !have) db.insertOrder(pending.key, pending.said, world.now());
+  return !pending.off && have ? 'order-already' : 'order-yes';
+}
 
 /** `POST /api/say`: one sentence in, a stream of events out. Never throws; the last event is `done`. */
-export async function say(world: World, s: Scope, input: SayInput, emit: Emit): Promise<void> {
+export async function say(world: World, s: Scope, input: SayInput, send: Emit): Promise<void> {
   const { db } = world;
   const text = input.text ?? '';
+  // Lines that may be read aloud are noted as they go out.
+  const emit: Emit = (ev) => {
+    if (ev.type === 'error') speakable(world, s.scope, ev.childText);
+    else if (ev.type === 'refused') speakable(world, s.scope, ev.why);
+    else if (ev.type === 'order') speakable(world, s.scope, ev.readBack);
+    else if (ev.type === 'review' && s.scope === 'me' && activeOrder(db.orders(), 'read-aloud')) speakable(world, s.scope, ev.question);
+    send(ev);
+  };
+  const act = (textLine: string): void => {
+    speakable(world, s.scope, textLine);
+    emit({ type: 'step', text: textLine });
+  };
   try {
+    // A parent who took consent back has switched Sandpit off for the child.
+    if (s.scope === 'me' && !consentAllows(db.approvals())) {
+      emit({ type: 'refused', why: line('consent-off') });
+      return;
+    }
     // 1. The filter comes before everything, and a refused sentence is not kept or shown.
     const filtered = checkFilter(text);
     if (!filtered.ok) {
@@ -326,33 +546,62 @@ export async function say(world: World, s: Scope, input: SayInput, emit: Emit): 
       const read = await readGame(world, s.sprite);
       const dots = lineDots(world, s);
       const current = currentDot(world, s);
-      const pendingKey = `pending:${s.scope}`;
-      const pending = db.kvJson<PendingOrder>(pendingKey);
-      const pendingLive = pending !== null && Date.now() - Date.parse(pending.at) < 120_000;
+      const key = `pending:${s.scope}`;
+      const pending = db.kvJson<Pending>(key);
+      const pendingLive = pending !== null && Date.parse(world.now()) - Date.parse(pending.at) < 120_000;
+      if (pending && !pendingLive) db.kvDel(key);
       if (!read.game) {
         emit({ type: 'error', childText: errorText({ code: 'pit-unreachable' }, null).shown });
         return;
       }
+      const pair = db.openPair(s.game.id);
       const ctx: SortCtx = {
-        game: read.game, notebookWords: words(world), hasAhead: current !== null && dots.some((d) => d.seq > current.seq), pairOpen: false, pendingYesNo: pendingLive,
+        game: read.game, notebookWords: activeWords(world, s), hasAhead: current !== null && dots.some((d) => d.seq > current.seq && d.kind !== 'both-b'), pairOpen: pair?.status === 'ready', pendingYesNo: pendingLive,
         ...(sess.lastSentence ? { lastSentence: sess.lastSentence } : {}), ...(sess.lastFiredOrder ? { lastFiredOrder: sess.lastFiredOrder } : {}),
       };
-      let sorted = input.as ? sortAs(text, input.as, ctx) : sortSentence(text, ctx);
+      // A tap on Yes or No answers what was asked, whatever words the page sends with it.
+      let sorted: SortResult = pendingLive && typeof input.choice === 'number'
+        ? { kind: 'answer', yes: input.choice === 0 }
+        : input.as ? sortAs(text, input.as, ctx) : sortSentence(text, ctx);
       if (sorted.kind === 'unsure') sorted = await sortWithModel(world, text, ctx, sorted.candidates);
 
       if (sorted.kind === 'empty') { emit({ type: 'error', childText: line('review-hint') }); return; }
       if (sorted.kind === 'too-long') { emit({ type: 'error', childText: sorted.childText }); return; }
       if (sorted.kind === 'review') { emit({ type: 'review', question: sorted.question, options: sorted.options }); return; }
-      if (sorted.kind === 'answer') {
-        db.kvDel(pendingKey);
-        if (pending && sorted.yes) {
-          const have = activeOrder(db.orders(), pending.key);
-          if (pending.off && have) db.raw.prepare('UPDATE orders SET crossed_at = ? WHERE id = ?').run(world.now(), have.id);
-          else if (!pending.off && !have) db.insertOrder(pending.key, pending.said, world.now());
-          emit({ type: 'step', text: line(!pending.off && have ? 'order-already' : 'order-yes') });
-        } else {
-          emit({ type: 'step', text: line('order-no') });
+      if (sorted.kind === 'pick') {
+        if (sorted.keep === 'neither') {
+          const receipt = await keepNeither(world, s);
+          act(line('kept-neither'));
+          if (receipt) emit({ type: 'moved', move: receipt });
+          return;
         }
+        const kept = await keepPair(world, s, sorted.keep);
+        if (!kept.ok) { emit({ type: 'error', childText: kept.childText }); return; }
+        act(line(sorted.keep === 'a' ? 'kept-way-1' : 'kept-way-2'));
+        const view = viewDots([kept.dot], kept.dot.id)[0];
+        if (view) emit({ type: 'dot', dot: view });
+        return;
+      }
+      if (sorted.kind === 'answer') {
+        db.kvDel(key);
+        if (!pending) { emit({ type: 'error', childText: line('review-hint') }); return; }
+        if (pending.kind === 'order') {
+          emit({ type: 'step', text: line(sorted.yes ? setOrder(world, pending) : 'order-no') });
+          return;
+        }
+        if (pending.kind === 'big') {
+          const words = actText('asked-first', { said: pending.said });
+          const actId = db.insertAct({ at: world.now(), kind: 'asked-first', text: words?.text ?? '', because: words?.because ?? '', becauseRef: `orders:${pending.order}`, outcome: sorted.yes ? 'yes' : 'no', gameId: s.game.id });
+          if (!sorted.yes) { emit({ type: 'step', text: line('big-change-no') }); return; }
+          emit({ type: 'sorted', as: 'change', why: 'asked-first' });
+          await changeWithOrders(world, s, pending.sentence, input.heardRaw ?? null, (ev) => {
+            if (ev.type === 'dot') db.raw.prepare('UPDATE acts SET dot_id = ? WHERE id = ?').run(ev.dot.id, actId);
+            emit(ev);
+          }, true);
+          return;
+        }
+        if (!sorted.yes) { emit({ type: 'step', text: line('order-no') }); return; }
+        await useDrawing(world, s, pending.target ?? undefined, pending.said, input.heardRaw ?? null, emit, true);
         return;
       }
       if (sorted.kind !== 'sorted') { emit({ type: 'error', childText: line('review-hint') }); return; }
@@ -369,7 +618,7 @@ export async function say(world: World, s: Scope, input: SayInput, emit: Emit): 
 
       switch (slots.as) {
         case 'change':
-          await changeLocked(world, s, slots.text, input.heardRaw ?? null, emit);
+          await changeWithOrders(world, s, slots.text, input.heardRaw ?? null, emit, false);
           return;
         case 'say-again': {
           const again = slots.which.kind === 'phrase' ? slots.which.phrase : sess.lastSentence?.text;
@@ -378,6 +627,8 @@ export async function say(world: World, s: Scope, input: SayInput, emit: Emit): 
           return;
         }
         case 'go-back': {
+          // Going back while two ways wait is keeping neither.
+          if (pair) await keepNeither(world, s, false);
           if (slots.target.kind === 'memory') {
             await memoryGoBack(world, s, slots.target.phrase, slots.keep, emit);
             return;
@@ -399,24 +650,48 @@ export async function say(world: World, s: Scope, input: SayInput, emit: Emit): 
           return;
         }
         case 'standing-order': {
-          const order: PendingOrder = { key: slots.key, off: slots.off, said: text, at: world.now() };
-          db.kvSet(pendingKey, JSON.stringify(order));
+          // Nothing is stored before the yes.
+          db.kvSet(key, JSON.stringify({ kind: 'order', key: slots.key, off: slots.off, said: text, at: world.now() } satisfies Pending));
           emit({ type: 'order', key: slots.key, readBack: readBack(slots.key, slots.off) });
           return;
         }
         case 'later': {
           const made = db.raw.prepare("INSERT INTO parked (game_id, sentence, created_at, status) VALUES (?, ?, ?, 'waiting')").run(s.game.id, slots.payload, world.now());
           emit({ type: 'parked', id: Number(made.lastInsertRowid) });
+          emit({ type: 'step', text: line('parked-saved') });
           return;
         }
         case 'not-a-game-thing':
           emit({ type: 'refused', why: line('not-a-game-thing') });
           return;
-        case 'both-ways':
-          emit({ type: 'error', childText: line('both-busy') });
+        case 'both-ways': {
+          // "A different way" right after a change makes the second way of that change.
+          const last = sess.lastSentence?.dotId !== undefined ? db.dot(sess.lastSentence.dotId) : null;
+          const existing = last && last.id === current?.id && last.works && last.kind === 'change' && last.sentence === slots.payload ? last : null;
+          await bothWays(world, s, slots.payload, input.heardRaw ?? null, emit, existing ? { existing } : {});
           return;
+        }
+        case 'ask-grown-up': {
+          const alias = s.game.alias;
+          const asked = publishAsk(alias, db.approvals());
+          if (asked === 'already-asked') { act(line('already-asked')); return; }
+          if (asked === 'already-yes') { act(line('grown-up-already-yes')); return; }
+          const approvalId = db.insertApproval({ kind: 'publish', payload: { alias, gameId: s.game.id, gameName: s.game.name, askedAtDot: current?.id ?? null }, at: world.now(), gameId: s.game.id });
+          const words = actText('asked-grown-up', { sentence: text });
+          db.insertAct({ at: world.now(), kind: 'asked-grown-up', text: words?.text ?? '', because: words?.because ?? '', becauseRef: `approvals:${approvalId}`, dotId: current?.id ?? null, gameId: s.game.id });
+          emit({ type: 'asked', approvalId });
+          act(line('asking-grown-up'));
+          return;
+        }
+        case 'drawing': {
+          const again = await useDrawing(world, s, slots.target, text, input.heardRaw ?? null, emit, false);
+          if (again === 'ask') {
+            db.kvSet(key, JSON.stringify({ kind: 'drawing', target: slots.target ?? null, said: text, at: world.now() } satisfies Pending));
+            emit({ type: 'review', question: line('drawing-used'), options: yesNo(text, 'drawing') });
+          }
+          return;
+        }
         default:
-          // Asking a grown-up and drawings are not built yet.
           emit({ type: 'error', childText: line('review-hint') });
       }
     } finally {
@@ -425,6 +700,8 @@ export async function say(world: World, s: Scope, input: SayInput, emit: Emit): 
   } catch (err) {
     emit({ type: 'error', childText: err instanceof MoveError ? err.childText : errorText({ code: 'pit-unreachable' }, null).shown });
   } finally {
-    emit({ type: 'done' });
+    send({ type: 'done' });
   }
 }
+
+export type { OrderRow };

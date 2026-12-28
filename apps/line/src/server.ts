@@ -4,14 +4,20 @@ import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { Hono } from 'hono';
 import type { Context } from 'hono';
-import { MAX_SENTENCE, budgetLeft, errorText, guestScopeOk, line, receiptLines } from '@sandpit/core';
+import { GUEST_REQUESTS_PER_MINUTE, MAX_SENTENCE, addressKey, budgetLeft, errorText, guestScopeOk, line, receiptLines, viewDots } from '@sandpit/core';
 import type { Category, MoveHow, SayEvent } from '@sandpit/core';
 import { CATEGORIES } from '@sandpit/core';
+import { keepNeither, keepPair, packedWay, waySprite } from './both.js';
 import { say } from './change.js';
-import { GuestError, LISTING, TWIN, look, reset, tryStart, twinRecover, wreck } from './guest.js';
+import { folderView } from './folder.js';
+import { grownUpRoutes } from './grownups.js';
+import { GuestError, LISTING, TWIN, guestState, look, reset, tryStart, twinRecover, wreck } from './guest.js';
+import { hearRoutes } from './hear.js';
 import { MoveError, memoryLook, move } from './moves.js';
+import { notebookRoutes } from './notebook.js';
 import { PitError } from './pit.js';
-import { lineDots, lineView, resolveScope } from './scope.js';
+import { currentDot, lineDots, lineView, resolveScope } from './scope.js';
+import { underRate } from './spoken.js';
 import type { Scope } from './scope.js';
 import type { World } from './world.js';
 
@@ -47,7 +53,10 @@ export function createApp(world: World): Hono {
     if (visitorId !== '' && !guestScopeOk(scope, visitorId)) return c.json({ error: 'not-yours', childText: line('move-not-yours') }, 403);
     const s = resolveScope(world, scope);
     if (!s) return c.json({ error: scope === 'me' ? 'no-game' : 'not-yours', childText: line('move-not-yours') }, scope === 'me' ? 404 : 403);
-    if (s.visitor) world.db.setVisitor(s.visitor.id, { lastSeenAt: world.now() });
+    if (s.visitor) {
+      if (!underRate(world, `req:${s.visitor.id}`, GUEST_REQUESTS_PER_MINUTE)) return c.json({ error: 'slow-down', childText: line('slow-down') }, 429);
+      world.db.setVisitor(s.visitor.id, { lastSeenAt: world.now() });
+    }
     return s;
   }
   async function body(c: Context): Promise<Record<string, unknown>> {
@@ -63,7 +72,7 @@ export function createApp(world: World): Hono {
     const s = scopeOf(c, c.req.query('scope'));
     if (s instanceof Response) return s;
     const view = await lineView(world, s, c.req.query('fresh') === '1');
-    return c.json(s.visitor ? { ...view, left: budgetLeft(s.visitor, world.now()) } : view);
+    return c.json(s.visitor ? { ...view, left: budgetLeft(s.visitor, world.now()), live: guestState(world) === 'live', state: guestState(world) } : view);
   });
 
   app.post('/api/say', async (c) => {
@@ -127,7 +136,8 @@ export function createApp(world: World): Hono {
   app.post('/api/try/start', async (c) => {
     const b = await body(c);
     const asked = typeof b.visitorId === 'string' && /^[0-9a-f]{32}$/u.test(b.visitorId) ? b.visitorId : visitorOf(c);
-    const started = await tryStart(world, asked === '' ? undefined : asked);
+    const from = (c.req.header('fly-client-ip') ?? c.req.header('x-forwarded-for') ?? '').split(',')[0]?.trim() ?? '';
+    const started = await tryStart(world, asked === '' ? undefined : asked, from === '' ? undefined : addressKey(from, world.secret()));
     if (started.visitorId !== '') c.header('set-cookie', `${COOKIE}=${started.visitorId}; Path=/; HttpOnly; SameSite=Lax; Max-Age=900`);
     return c.json(started);
   });
@@ -145,15 +155,39 @@ export function createApp(world: World): Hono {
   app.get('/api/folder', async (c) => {
     const s = scopeOf(c, c.req.query('scope'));
     if (s instanceof Response) return s;
-    const dots = lineDots(world, s);
-    const folder = world.connectors.folder;
-    const names = [...new Set(s.gameIds.map((id) => world.db.game(id)?.name).filter((n): n is string => n !== undefined))];
-    const versions = (await Promise.all(names.map((name) => folder.listVersions(name)))).flat();
-    return c.json({
-      mode: await folder.mode(), versions, dots: dots.length,
-      notFiled: dots.filter((d) => d.works && d.folderFileId === null).map((d) => d.id),
-      standIn: world.connectors.standIns.includes('folder'),
-    });
+    try {
+      return c.json(await folderView(world, s));
+    } catch {
+      return c.json({ error: 'folder', childText: line('folder-error') }, 502);
+    }
+  });
+
+  app.post('/api/both/keep', async (c) => {
+    const b = await body(c);
+    const s = scopeOf(c, typeof b.scope === 'string' ? b.scope : undefined);
+    if (s instanceof Response) return s;
+    const keys = Array.isArray(b.keys) ? b.keys.slice(0, 2000) : [];
+    const release = await world.lock(s.scope, 'keep');
+    if (!release) return c.json({ error: 'busy', childText: errorText({ code: 'busy' }, null).shown }, 409);
+    try {
+      if (b.which !== 'a' && b.which !== 'b') {
+        if (!world.db.openPair(s.game.id)) return c.json({ error: 'no-pair', childText: line('move-no-dot') }, 404);
+        const receipt = await keepNeither(world, s);
+        return c.json({ ok: true, kept: 'neither', childText: line('kept-neither'), ...(receipt ? { receipt: { ...receipt, lines: receiptLines(receipt, world.db.dot(receipt.toDot)?.sentence ?? '') } } : {}) });
+      }
+      const kept = await keepPair(world, s, b.which, keys);
+      if (!kept.ok) return c.json({ ok: false, error: kept.error, childText: kept.childText }, kept.status);
+      await world.idle();
+      const dot = world.db.dot(kept.dot.id) ?? kept.dot;
+      return c.json({
+        ok: true, kept: kept.kept, dot: viewDots([dot], currentDot(world, s)?.id ?? dot.id)[0], dotId: dot.id, destroyed: kept.destroyed,
+        childText: line(kept.kept === 'a' ? 'kept-way-1' : 'kept-way-2'),
+        ...(kept.sameFiles !== undefined ? { sameFiles: kept.sameFiles } : {}), ...(kept.verdict ? { verdict: kept.verdict } : {}),
+        ...(kept.receipt ? { receipt: { ...kept.receipt, lines: receiptLines(kept.receipt, dot.sentence) } } : {}),
+      });
+    } finally {
+      release();
+    }
   });
 
   app.get('/api/memory', async (c) => {
@@ -163,7 +197,14 @@ export function createApp(world: World): Hono {
     const mode = c.req.query('mode');
     if (q.trim() === '') return c.json({ error: 'no-phrase' }, 400);
     try {
-      return c.json(await memoryLook(world, s, q, mode === 'keyword' || mode === 'dense' ? mode : 'fused'));
+      const found = await memoryLook(world, s, q, mode === 'keyword' || mode === 'dense' ? mode : 'fused');
+      // Each hit says what was said there and whether it is ahead of where the game is now.
+      const dots = new Map(lineDots(world, s).map((d) => [d.id, d]));
+      const here = currentDot(world, s);
+      return c.json({ ...found, hits: found.hits.map((hit) => {
+        const d = dots.get(hit.dotId);
+        return { ...hit, sentence: d?.sentence ?? '', works: d?.works ?? false, seq: d?.seq ?? null, isAhead: here !== null && d !== undefined && d.seq > here.seq };
+      }) });
     } catch {
       return c.json({ error: 'memory', childText: line('memory-error') }, 502);
     }
@@ -180,22 +221,14 @@ export function createApp(world: World): Hono {
     return c.json({
       dot, gameSha: world.db.kvGet(`sha:${id}`), filing: world.db.kvJson(`filing:${id}`), moves,
       memory: moves.filter((m) => m.how === 'memory').map((m) => m.memory),
-      folderVersion: dot.folderVersion,
+      folderVersion: dot.folderVersion, cost: world.db.kvJson(`cost:${id}`), drawing: world.db.kvJson(`drawing:${id}`),
     });
   });
 
-  app.get('/api/notebook', (c) => {
-    const guest = visitorOf(c) !== '';
-    // Guests see a sample; the child's Notebook is never shown to them.
-    if (guest) return c.json({ sample: true, words: [], orders: [{ id: 0, key: 'go-back-when-broken', said: 'if it breaks, go back', created_at: '', crossed_at: null }], parked: [], hash: '' });
-    return c.json({ sample: false, ...world.db.notebook(), hash: world.db.notebookHash() });
-  });
-
-  app.get('/api/acts', (c) => {
-    if (visitorOf(c) !== '') return c.json({ sample: true, acts: [] });
-    const game = world.db.gameByAlias(world.alias);
-    return c.json({ sample: false, acts: game ? world.db.acts(game.id) : [] });
-  });
+  const helpers = { scopeOf, body, visitorOf };
+  hearRoutes(app, world, helpers);
+  notebookRoutes(app, world, helpers);
+  grownUpRoutes(app, world, helpers);
 
   app.get('/api/terminal', async (c) => {
     const s = scopeOf(c, c.req.query('scope'));
@@ -208,7 +241,23 @@ export function createApp(world: World): Hono {
     const name = c.req.param('scope') ?? '';
     const visitorId = visitorOf(c);
     let sprite: string | null = null;
-    if (name === 'me' || name === 'me-ahead') {
+    const way = /^(.+)-([ab])$/u.exec(name);
+    if (way && (way[1] === 'me' || /^[0-9a-f]{32}$/u.test(way[1] ?? ''))) {
+      // One way of an open pair: its own machine, or the packed copy when one machine takes turns.
+      const owner = way[1] as string;
+      if (owner === 'me' ? visitorId !== '' : visitorId !== owner) return c.json({ error: 'not-yours' }, 403);
+      const s = resolveScope(world, owner);
+      if (!s) return c.json({ error: 'not-yours' }, 403);
+      const which = way[2] as 'a' | 'b';
+      const packed = await packedWay(world, s.game.id, which);
+      const rest = new URL(c.req.url).pathname.replace(/^\/pit\/[^/]+\/game\/?/u, '');
+      if (packed) {
+        if (rest !== '' && rest !== 'index.html') return c.json({ error: 'not-found' }, 404);
+        return new Response(packed, { status: 200, headers: { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store', 'x-content-type-options': 'nosniff' } });
+      }
+      sprite = waySprite(world, s, which);
+      if (!sprite) return c.json({ error: 'no-pair' }, 404);
+    } else if (name === 'me' || name === 'me-ahead') {
       if (visitorId !== '') return c.json({ error: 'not-yours' }, 403);
       const game = world.db.gameByAlias(world.alias);
       const other = game ? world.db.kvJson<{ sprite: string }>(`ahead:${game.id}`) ?? world.db.kvJson<{ sprite: string }>(`behind:${game.id}`) : null;
@@ -237,21 +286,19 @@ export function createApp(world: World): Hono {
   app.get('/pit/:scope/game', proxy);
   app.get('/pit/:scope/game/*', proxy);
 
-  // Routes the hero loop does not need yet.
+  // Left for the proof page and the night work.
   const later = (c: Context) => c.json({ error: 'not-built-yet' }, 501);
-  app.post('/api/hear', later);
-  app.post('/api/speak', later);
-  app.post('/api/both/keep', later);
-  app.post('/api/notebook/cross', later);
-  app.post('/api/words/fix', later);
   app.get('/api/proof', later);
   app.post('/api/night/decide', later);
-  app.all('/api/grown-ups/*', later);
-  app.get('/watch/:alias', later);
 
   const page = async (c: Context): Promise<Response> => c.html(await readFile(join(webDir, 'index.html'), 'utf8'));
   app.get('/', page);
-  app.get('/try', page);
+  for (const path of ['/try', '/notebook', '/acts', '/grown-ups', '/proof', '/replay', '/sweater', '/dot/:id', '/watch/:alias']) app.get(path, page);
+  app.get('/replay.json', async (c) => {
+    const file = join(world.dataDir, 'replay.json');
+    if (!existsSync(file)) return c.json({ error: 'not-found' }, 404);
+    return new Response(await readFile(file), { status: 200, headers: { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' } });
+  });
   app.get('/app.js', async (c) => {
     const file = join(webDir, 'dist', 'app.js');
     if (!existsSync(file)) return c.json({ error: 'not-built', hint: 'pnpm --filter @sandpit/line build' }, 503);
