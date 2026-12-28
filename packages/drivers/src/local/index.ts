@@ -521,6 +521,21 @@ export function createLocalDriver(options: LocalDriverOptions): LocalDriver {
       return meta.checkpoints.map((c) => ({ ...c }));
     },
 
+    async deleteCheckpoint(name, id) {
+      const target = checkpointDir(name, id);
+      return locked(name, async () => {
+        const t0 = Date.now();
+        const meta = await needMeta(name);
+        if (!meta.checkpoints.some((c) => c.id === id)) {
+          throw new LocalDriverError('checkpoint_not_found', `${name} has no checkpoint ${id}`);
+        }
+        meta.checkpoints = meta.checkpoints.filter((c) => c.id !== id);
+        await writeMeta(meta);
+        await removeTree(target);
+        return receipt(t0);
+      });
+    },
+
     async restore(name, checkpointId) {
       const source = checkpointDir(name, checkpointId);
       return limiter.run('restore', () =>

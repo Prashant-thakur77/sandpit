@@ -287,6 +287,23 @@ describe('local driver: checkpoint, restore, fork', () => {
     await driver.writeFile(name, 'game/drawings/cat.png', new Uint8Array(Array.from({ length: 2048 }, (_, i) => (i * 7) % 256)));
   }
 
+  it('deleteCheckpoint removes the copy and the listing, and nothing else', async () => {
+    await seed();
+    await driver.checkpoint(name, 'pre2');
+    await driver.checkpoint(name, 'd2', 'kept');
+    const before = limiter.calls.length;
+    const receipt = await driver.deleteCheckpoint(name, 'pre2');
+    expect(receipt).toMatchObject({ where: 'laptop stand-in' });
+    expect(limiter.calls.length).toBe(before);
+    expect((await driver.listCheckpoints(name)).map((c) => c.id)).toEqual(['d2']);
+    expect(existsSync(join(dataDir, 'sprites', name, 'checkpoints', 'pre2'))).toBe(false);
+    expect(existsSync(join(dataDir, 'sprites', name, 'checkpoints', 'd2'))).toBe(true);
+    await expect(driver.deleteCheckpoint(name, 'pre2')).rejects.toMatchObject({ code: 'checkpoint_not_found' });
+    await expect(driver.deleteCheckpoint(name, '../d2')).rejects.toBeInstanceOf(DriverNameError);
+    // The one that is left still restores.
+    await driver.restore(name, 'd2');
+  });
+
   it('restore brings every file back byte for byte after a wreck', async () => {
     await seed();
     const root = driver.rootOf(name);

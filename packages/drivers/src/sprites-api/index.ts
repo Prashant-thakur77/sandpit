@@ -330,6 +330,13 @@ export function createSpritesDriver(options: SpritesDriverOptions): SpriteDriver
       });
     },
 
+    async deleteCheckpoint(name, id) {
+      assertCheckpointId(id);
+      const t0 = Date.now();
+      const res = await request('DELETE', spritePath(name, `/checkpoints/${id}`));
+      return receipt(t0, res);
+    },
+
     async restore(name, checkpointId) {
       const path = spritePath(name, '/restore');
       assertCheckpointId(checkpointId);

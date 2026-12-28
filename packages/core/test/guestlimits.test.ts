@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { GUEST_DAILY_USD, VISITOR_BUDGET, aboutSeconds, allowedKind, budgetLeft, guestMay, guestScopeOk, guestSentence, liveState, queuePlace, visitLimit } from '../src/guestlimits.js';
+import { GUEST_QUEUE_MAX, GUEST_REQUESTS_PER_MINUTE, mayTakeFork, queueHasRoom, GUEST_DAILY_USD, VISITOR_BUDGET, aboutSeconds, allowedKind, budgetLeft, guestMay, guestScopeOk, guestSentence, liveState, queuePlace, visitLimit } from '../src/guestlimits.js';
 import type { LiveInput, Visitor } from '../src/guestlimits.js';
 import { sortSentence } from '../src/sorter.js';
 import { CATEGORIES } from '../src/types.js';
@@ -113,5 +113,22 @@ describe('guest limits', () => {
     expect(visitLimit(day, now)).toEqual({ ok: false, why: 'day' });
     expect(visitLimit(day.slice(1), now)).toEqual({ ok: true });
     expect(visitLimit(Array.from({ length: 10 }, (_, i) => ago(24 * 60 + i)), now)).toEqual({ ok: true });
+  });
+});
+
+describe('guest queue and request limits', () => {
+  it('gives a free fork to the head of the queue and to nobody behind it', () => {
+    expect(mayTakeFork([], 'new')).toBe(true);
+    expect(mayTakeFork(['a', 'b'], 'a')).toBe(true);
+    expect(mayTakeFork(['a', 'b'], 'b')).toBe(false);
+    expect(mayTakeFork(['a'], 'new')).toBe(false);
+  });
+  it('closes the queue at its limit', () => {
+    expect(queueHasRoom(0)).toBe(true);
+    expect(queueHasRoom(GUEST_QUEUE_MAX - 1)).toBe(true);
+    expect(queueHasRoom(GUEST_QUEUE_MAX)).toBe(false);
+  });
+  it('leaves room for a page that polls', () => {
+    expect(GUEST_REQUESTS_PER_MINUTE).toBeGreaterThanOrEqual(60);
   });
 });

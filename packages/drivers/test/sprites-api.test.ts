@@ -213,6 +213,17 @@ describe('sprites driver: requests', () => {
     expect(fake.calls).toEqual([{ method: 'GET', path: '/v1/sprites/pit-sample/checkpoints', body: undefined, opts: undefined }]);
   });
 
+  it('deleteCheckpoint deletes one checkpoint by id, outside the limiter', async () => {
+    fake.reply(json({}));
+    const receipt = await driver.deleteCheckpoint('pit-sample', 'pre13');
+    expect(receipt).toMatchObject({ where: 'sprites' });
+    expect(fake.calls).toEqual([{ method: 'DELETE', path: '/v1/sprites/pit-sample/checkpoints/pre13', body: undefined, opts: undefined }]);
+    await expect(driver.deleteCheckpoint('pit-sample', 'bad id')).rejects.toBeInstanceOf(DriverNameError);
+    expect(fake.calls).toHaveLength(1);
+    fake.reply(json({ error: { code: 'not_found', message: 'no such checkpoint', details: {}, request_id: null } }, 404));
+    await expect(driver.deleteCheckpoint('pit-sample', 'd99')).rejects.toMatchObject({ name: 'SpritesApiError', status: 404 });
+  });
+
   it('restore posts the checkpoint id', async () => {
     fake.reply(ndjson({ type: 'sprite_status', accepted: 'restore' }, { type: 'restore', vm: { id: 'vm2', status: 'running' } }));
     const receipt = await driver.restore('pit-sample', 'd12');

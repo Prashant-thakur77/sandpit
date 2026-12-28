@@ -222,6 +222,6 @@ describe('the package', () => {
     for (const [name, value] of Object.entries(data)) {
       expect(JSON.stringify(value), name).not.toMatch(/sk-[A-Za-z0-9]{16,}|api[_-]?key|Bearer |password/iu);
     }
-    expect(Object.keys(data).length).toBe(12);
+    expect(Object.keys(data).length).toBe(13);
   });
 });

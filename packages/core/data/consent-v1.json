@@ -1,0 +1,23 @@
+{
+  "version": 1,
+  "source": "hackathon/specs/grown-ups.md section 2.3",
+  "text": [
+    "What Sandpit keeps, where, and for how long",
+    "Sandpit lets your child make a game by saying what to change. To do that it keeps these things:",
+    "The sentences your child says or types, as text. Kept on the Sandpit computer called the Line and, one line per version, in your memory index so your child can ask to go back to \"when the cat was purple\".",
+    "The game itself and every version of it. Kept on your child's game computer, which keeps its newest 100 saves, and as playable files in your own family folder called Sandpit.",
+    "The Notebook. Words your child made up or corrected, rules your child gave, ideas saved for later, and counts made from the versions. Kept on the Line. Your child can cross out any line and it is deleted.",
+    "A log of what Sandpit did by itself, and of your answers on this page. Kept on the Line.",
+    "Drawings you put in the family folder. Sandpit copies a drawing into the game when your child asks.",
+    "How long: until you press \"Delete everything\".",
+    "What Sandpit never keeps",
+    "Your child's voice. When your child holds the button, the sound goes to the hearing service to be turned into words and is then dropped. Sandpit does not write it to any disk, does not play it back, and does not send it anywhere else.",
+    "Your child's name, age, school, address, photo, phone number or email. Sandpit never asks for them. If your child says one, Sandpit refuses the sentence and does not keep it. This check is a list of patterns and can miss things; you can read everything Sandpit holds on this page.",
+    "Guesses about your child. No notes on mood, ability or age.",
+    "Who else sees data",
+    "The model service receives the sentence and the game's files to make each change.",
+    "Nothing is public unless you say yes on this page. A watch link shows the game and the alias, and nothing else.",
+    "Sandpit can not delete files in the family folder or the memory index. \"Delete everything\" gives you a short list to finish by hand."
+  ],
+  "boxes": ["I am this child's parent or guardian.", "I have read this and I agree to Sandpit keeping these things."]
+}

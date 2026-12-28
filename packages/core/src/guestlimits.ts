@@ -102,3 +102,16 @@ export function visitLimit(history: readonly number[], now: number): { ok: boole
   if (day >= BUDGET_DATA.visits.perDay) return { ok: false, why: 'day' };
   return { ok: true };
 }
+
+/** Requests a visitor may send in a minute, counting the page's own polling. One more is answered 429. */
+export const GUEST_REQUESTS_PER_MINUTE = 120;
+
+/** A free fork goes to the head of the queue: a visitor further back waits, and a visitor who never queued takes it only when nobody waits. */
+export function mayTakeFork(queue: readonly string[], visitorId: string): boolean {
+  return queue.length === 0 || queue[0] === visitorId;
+}
+
+/** May one more visitor join the queue? */
+export function queueHasRoom(queueLength: number): boolean {
+  return queueLength < GUEST_QUEUE_MAX;
+}

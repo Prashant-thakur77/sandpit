@@ -39,3 +39,11 @@ export { lastWorking, lastWorkingBefore, stepsBack, isFallen, viewDots, buildRec
 export type { ReceiptInput } from './line.js';
 export * from './acts.js';
 export * from './speak.js';
+export { planMove, needsAhead, turnTaking, reconcilePlan, afterDestroyPlan, MAX_FORK_DEPTH, TURN_TAKING_SPRITES } from './plan.js';
+export type { PlanDot, AheadInput, ForwardMode, MovePlan, PlanMoveInput } from './plan.js';
+export * from './both.js';
+export * from './drawing.js';
+export * from './hearing.js';
+export * from './notebook.js';
+export * from './recover.js';
+export * from './parentpage.js';

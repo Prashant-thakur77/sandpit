@@ -39,6 +39,8 @@ export interface SpriteDriver {
   stop(name: string): Promise<OpReceipt>;
   checkpoint(name: string, id: string, comment?: string): Promise<OpReceipt & { id: string }>;
   listCheckpoints(name: string): Promise<CheckpointInfo[]>;
+  /** Deletes one checkpoint. A checkpoint that is not there is an error. */
+  deleteCheckpoint(name: string, id: string): Promise<OpReceipt>;
   restore(name: string, checkpointId: string): Promise<OpReceipt>;
   fork(name: string, checkpointId: string, newName: string): Promise<OpReceipt & { sprite: SpriteInfo }>;
   exec(

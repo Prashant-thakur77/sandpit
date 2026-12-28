@@ -12,6 +12,7 @@ import sentenceRulesJson from '../data/sentence-rules.json' with { type: 'json' 
 import ordersJson from '../data/orders.json' with { type: 'json' };
 import openerWordsJson from '../data/opener-words.json' with { type: 'json' };
 import childwordsJson from '../data/childwords.json' with { type: 'json' };
+import consentJson from '../data/consent-v1.json' with { type: 'json' };
 
 /** Ranges of the settings schema. Source: hackathon/specs/kit.md section 3.1. */
 export const RANGES = rangesJson;
@@ -27,3 +28,4 @@ export const SENTENCE_RULES = sentenceRulesJson;
 export const ORDER_DATA = ordersJson;
 export const OPENER_WORDS = openerWordsJson;
 export const CHILD_WORDS = childwordsJson;
+export const CONSENT_DATA = consentJson;
