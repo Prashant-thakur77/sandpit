@@ -1,0 +1,17 @@
+{
+  "source": "hackathon/specs/notebook.md section 4.5: plain function and game words a rewrite of the opener may use",
+  "words": [
+    "the", "and", "you", "your", "yours", "was", "were", "are", "had", "has", "have", "did", "does", "not",
+    "for", "with", "that", "this", "then", "than", "but", "from", "into", "out", "off", "its", "also", "too",
+    "said", "say", "told", "asked", "made", "make", "making", "changed", "change", "added", "took", "put",
+    "last", "time", "today", "now", "again", "back", "went", "came", "left", "still", "here", "there",
+    "game", "games", "new", "old", "idea", "ideas", "both", "ways", "way", "tried", "try", "kept", "keep",
+    "broke", "broken", "break", "works", "worked", "work", "fixed", "one", "ones", "dot", "dots", "line",
+    "when", "while", "after", "before", "where", "what", "how", "like", "just", "about", "them", "they",
+    "can", "will", "want", "wanted", "play", "played", "playing", "see", "look", "looks", "pick", "picked",
+    "ready", "waiting", "wait", "yet", "all", "some", "more", "other", "same", "been", "being", "got",
+    "get", "gave", "give", "let", "lets", "start", "started", "stopped", "stop", "saved", "save", "safe",
+    "away", "night", "morning", "day", "copy", "welcome", "hello", "is", "it", "in", "on", "at", "to", "of",
+    "so", "we", "me", "my", "i", "a", "an", "be", "do", "go", "up", "as", "or", "if", "by", "no", "us"
+  ]
+}

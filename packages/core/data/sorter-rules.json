@@ -1,0 +1,567 @@
+{
+ "source": "hackathon/specs/sorter.md section 4. Standing-order rows S1 to S13 live in orders.json so there is one list of orders.",
+ "person": "grandma|granny|gran|nana|nan|nanny|grandpa|grandad|granddad|mum|mom|mummy|mommy|dad|daddy|auntie|aunt|uncle|cousin|brother|sister|friend|friends|teacher|class|everyone|everybody",
+ "gameWords": [
+  "baddie",
+  "baddy",
+  "enemy",
+  "monster",
+  "platform",
+  "coin",
+  "flag",
+  "spike",
+  "gray",
+  "game",
+  "sky",
+  "ground",
+  "floor",
+  "level",
+  "lives",
+  "life",
+  "score",
+  "jump",
+  "speed",
+  "title",
+  "hero",
+  "player"
+ ],
+ "precedence": [
+  "ask-grown-up",
+  "standing-order",
+  "forward",
+  "go-back",
+  "later",
+  "both-ways",
+  "say-again",
+  "drawing",
+  "not-a-game-thing",
+  "change"
+ ],
+ "keep": [
+  {
+   "pattern": "\\b(but|and) keep (my|the) (drawing|drawings|picture|pictures)\\b",
+   "keep": "drawings"
+  },
+  {
+   "pattern": "\\b(but|and) keep (my|the) (rules|special rules)\\b",
+   "keep": "rules"
+  },
+  {
+   "pattern": "\\b(but|and) keep (my|the) (settings|game settings)\\b",
+   "keep": "settings"
+  }
+ ],
+ "steps": {
+  "one": "\\bback (one|1|a dot|a step|a bit)\\b",
+  "many": "\\bback (two|2|three|3|four|4|five|5|six|6|seven|7|eight|8|nine|9)( dots| steps| times)?\\b"
+ },
+ "memory": {
+  "when": "\\b(?:when|the one where|the one with|the time|how it was when|before) (.+)$",
+  "one": "\\bthe (.+) one\\b",
+  "notOne": [
+   "old",
+   "other",
+   "earlier",
+   "last",
+   "next"
+  ]
+ },
+ "yes": "^(yes|yeah|yep|yes please|ok|okay|sure|do that|yes do that)$",
+ "no": "^(no|nope|no thanks|no thank you|don't|do not)$",
+ "pick": {
+  "a": "^(keep )?(way )?(one|1)$|\\b(the )?(left|top|first) one\\b",
+  "b": "^(keep )?(way )?(two|2)$|\\b(the )?(right|bottom|second|other) one\\b",
+  "neither": "^(keep )?(neither|none)( of them)?$"
+ },
+ "bothPayload": {
+  "cut": "(do|try|make|show me|give me)? ?(it|this|that)? ?(both ways|two ways|2 ways|two different ways|two versions|a different way|another different way|some other way)",
+  "lead": "^[:, ]*(and|for|of|with|where)? ?",
+  "empty": "^((show|give|make|do|try)( me)? (two|2|both)( kinds| ways)?|(do|try) one way and one way|(do|try|make) (it|this|that))?( and)?( let me (pick|choose))?$"
+ },
+ "laterPayload": {
+  "lead": "^[:, ]*(and|to)? ?",
+  "empty": "^(do|try|make|build) (it|this|that)$"
+ },
+ "drawingTarget": "\\b(?:for|as|be) (?:the |my )?([a-z0-9]+)\\b",
+ "model": {
+  "maxTokens": 100,
+  "timeoutMs": 4000,
+  "meanings": {
+   "change": "the child wants something in the game made, changed or taken away",
+   "go-back": "the child wants an older version of the game back",
+   "forward": "the child wants to move to a newer version again",
+   "both-ways": "the child wants to see two versions and pick one",
+   "later": "the child wants an idea saved and tried another time",
+   "standing-order": "the child gives a rule for what to do every time",
+   "ask-grown-up": "the child wants someone else to see or play the game",
+   "drawing": "the child wants their own drawing used in the game",
+   "say-again": "the child wants an earlier sentence done again",
+   "not-a-game-thing": "the sentence is not about making this game"
+  }
+ },
+ "rules": [
+  {
+   "id": "F1",
+   "category": "forward",
+   "pattern": "^(go|move|slide|skip|take me|put it) (forward|forwards|ahead)\\b",
+   "flags": "u",
+   "source": "hackathon/specs/sorter.md section 4.3, row F1",
+   "target": "next"
+  },
+  {
+   "id": "F2",
+   "category": "forward",
+   "pattern": "\\bredo\\b",
+   "flags": "u",
+   "source": "hackathon/specs/sorter.md section 4.3, row F2",
+   "target": "next"
+  },
+  {
+   "id": "F3",
+   "category": "forward",
+   "pattern": "\\b(go|get|take me|slide)( back)? to (now|today|the end|the newest( one)?|the latest( one)?|the last dot|where i was)\\b",
+   "flags": "u",
+   "source": "hackathon/specs/sorter.md section 4.3, row F3",
+   "target": "newest"
+  },
+  {
+   "id": "F4",
+   "category": "forward",
+   "pattern": "\\bundo (the|that|my) (undo|go back)\\b",
+   "flags": "u",
+   "source": "hackathon/specs/sorter.md section 4.3, row F4",
+   "target": "next"
+  },
+  {
+   "id": "F5",
+   "category": "forward",
+   "pattern": "\\b(bring|put|get)( back)? my new (stuff|one|game|changes)( back)?\\b",
+   "flags": "u",
+   "source": "hackathon/specs/sorter.md section 4.3, row F5",
+   "target": "newest"
+  },
+  {
+   "id": "F6",
+   "category": "forward",
+   "pattern": "^(forward|forwards|next|next one|next dot)$",
+   "flags": "u",
+   "source": "hackathon/specs/sorter.md section 4.3, row F6",
+   "target": "next"
+  },
+  {
+   "id": "F7",
+   "category": "forward",
+   "pattern": "\\bgo to the next (one|dot)\\b",
+   "flags": "u",
+   "source": "hackathon/specs/sorter.md section 4.3, row F7",
+   "target": "next"
+  },
+  {
+   "id": "G1",
+   "category": "go-back",
+   "pattern": "^(go|take (me|it|us)|put it|bring it|slide|pull|pull it|pull the line|get|send it|move) back\\b",
+   "flags": "u",
+   "source": "hackathon/specs/sorter.md section 4.3, row G1"
+  },
+  {
+   "id": "G2",
+   "category": "go-back",
+   "pattern": "\\bundo\\b",
+   "flags": "u",
+   "source": "hackathon/specs/sorter.md section 4.3, row G2"
+  },
+  {
+   "id": "G3",
+   "category": "go-back",
+   "pattern": "\\b(change|turn|make|put|switch|set) (it|that|everything|the game|my game) back\\b",
+   "flags": "u",
+   "source": "hackathon/specs/sorter.md section 4.3, row G3"
+  },
+  {
+   "id": "G4",
+   "category": "go-back",
+   "pattern": "\\b(like|how) (it was|it used to be|before)\\b",
+   "flags": "u",
+   "source": "hackathon/specs/sorter.md section 4.3, row G4"
+  },
+  {
+   "id": "G5",
+   "category": "go-back",
+   "pattern": "\\bback to (when|the|how|before|my)\\b",
+   "flags": "u",
+   "source": "hackathon/specs/sorter.md section 4.3, row G5"
+  },
+  {
+   "id": "G6",
+   "category": "go-back",
+   "pattern": "\\bthe last one that worked\\b|\\bwhen it( still)? worked\\b",
+   "flags": "u",
+   "source": "hackathon/specs/sorter.md section 4.3, row G6"
+  },
+  {
+   "id": "G7",
+   "category": "go-back",
+   "pattern": "\\bi (liked|like|want|wanted) (it|the one|the game)( better)? (before|when|from)\\b",
+   "flags": "u",
+   "source": "hackathon/specs/sorter.md section 4.3, row G7"
+  },
+  {
+   "id": "G8",
+   "category": "go-back",
+   "pattern": "\\bthe (old|other|earlier) (one|game|way)\\b",
+   "flags": "u",
+   "source": "hackathon/specs/sorter.md section 4.3, row G8"
+  },
+  {
+   "id": "G9",
+   "category": "go-back",
+   "pattern": "^(back|go back|undo|oops|no go back|oops go back)$",
+   "flags": "u",
+   "source": "hackathon/specs/sorter.md section 4.3, row G9"
+  },
+  {
+   "id": "G11",
+   "category": "go-back",
+   "pattern": "^(no )?not that one$|^(that's|that is) the wrong one$|^wrong one$",
+   "flags": "u",
+   "source": "hackathon/specs/sorter.md section 4.3, row G11",
+   "needs": "lastMoveFrom"
+  },
+  {
+   "id": "G10",
+   "category": "go-back",
+   "pattern": "\\b(fix it|it's broken|it is broken|you broke it|it broke|it's not working|it is not working)\\b",
+   "flags": "u",
+   "source": "hackathon/specs/sorter.md section 4.3, row G10",
+   "weak": true,
+   "candidates": [
+    "go-back",
+    "change"
+   ]
+  },
+  {
+   "id": "B1",
+   "category": "both-ways",
+   "pattern": "\\bboth ways\\b",
+   "flags": "u",
+   "source": "hackathon/specs/sorter.md section 4.3, row B1"
+  },
+  {
+   "id": "B2",
+   "category": "both-ways",
+   "pattern": "\\b(two|2) (ways|different ways|versions|kinds)\\b",
+   "flags": "u",
+   "source": "hackathon/specs/sorter.md section 4.3, row B2"
+  },
+  {
+   "id": "B3",
+   "category": "both-ways",
+   "pattern": "\\b(show|give|make|do|try) (me )?(two|2|both)\\b",
+   "flags": "u",
+   "source": "hackathon/specs/sorter.md section 4.3, row B3"
+  },
+  {
+   "id": "B4",
+   "category": "both-ways",
+   "pattern": "\\b(a|another) different way\\b|\\bsome other way\\b",
+   "flags": "u",
+   "source": "hackathon/specs/sorter.md section 4.3, row B4"
+  },
+  {
+   "id": "B5",
+   "category": "both-ways",
+   "pattern": "\\bone (way|like this) and one (way|like that)\\b",
+   "flags": "u",
+   "source": "hackathon/specs/sorter.md section 4.3, row B5"
+  },
+  {
+   "id": "B6",
+   "category": "both-ways",
+   "pattern": "\\blet me (pick|choose)\\b",
+   "flags": "u",
+   "source": "hackathon/specs/sorter.md section 4.3, row B6"
+  },
+  {
+   "id": "L1",
+   "category": "later",
+   "pattern": "^(do (this|that|it) )?later\\b[:, ]*",
+   "flags": "u",
+   "source": "hackathon/specs/sorter.md section 4.3, row L1"
+  },
+  {
+   "id": "L2",
+   "category": "later",
+   "pattern": "^(not now|save (this|that|it)( idea)? for later|park (this|that|it)|remember (this|that)( idea)? for later|keep (this|that)( idea)? for later)\\b[:, ]*",
+   "flags": "u",
+   "source": "hackathon/specs/sorter.md section 4.3, row L2"
+  },
+  {
+   "id": "L3",
+   "category": "later",
+   "pattern": "\\b(tonight|tomorrow|in the morning|while i'm (asleep|sleeping|in bed)|while i am (asleep|sleeping|in bed)|while i sleep|when i'm (asleep|in bed|at school)|when i am (asleep|in bed|at school))\\b",
+   "flags": "u",
+   "source": "hackathon/specs/sorter.md section 4.3, row L3"
+  },
+  {
+   "id": "L4",
+   "category": "later",
+   "pattern": "\\b(for later|later|another day|next time)$",
+   "flags": "u",
+   "source": "hackathon/specs/sorter.md section 4.3, row L4"
+  },
+  {
+   "id": "L5",
+   "category": "later",
+   "pattern": "^(i have|here is|here's) an idea for later\\b[:, ]*",
+   "flags": "u",
+   "source": "hackathon/specs/sorter.md section 4.3, row L5"
+  },
+  {
+   "id": "L6",
+   "category": "later",
+   "pattern": "\\b(do|try|make|build) (it|this|that) (when|after) (i'm|i am) (gone|done|asleep)\\b",
+   "flags": "u",
+   "source": "hackathon/specs/sorter.md section 4.3, row L6"
+  },
+  {
+   "id": "A1",
+   "category": "ask-grown-up",
+   "pattern": "\\b(show|send|share) (it |this |that |my game |the game )?(to |with )?(my |our )?({PERSON})\\b",
+   "flags": "u",
+   "source": "hackathon/specs/sorter.md section 4.3, row A1",
+   "who": 5
+  },
+  {
+   "id": "A2",
+   "category": "ask-grown-up",
+   "pattern": "\\b(put|post) (it|this|my game|the game) (online|on the internet|on the web|out there)\\b",
+   "flags": "u",
+   "source": "hackathon/specs/sorter.md section 4.3, row A2"
+  },
+  {
+   "id": "A3",
+   "category": "ask-grown-up",
+   "pattern": "\\b(publish|share) (it|this|my game|the game)\\b",
+   "flags": "u",
+   "source": "hackathon/specs/sorter.md section 4.3, row A3"
+  },
+  {
+   "id": "A4",
+   "category": "ask-grown-up",
+   "pattern": "\\b(can|could|let) (my |our )?({PERSON}) (see|play|watch|try|have a go)\\b",
+   "flags": "u",
+   "source": "hackathon/specs/sorter.md section 4.3, row A4",
+   "who": 3
+  },
+  {
+   "id": "A5",
+   "category": "ask-grown-up",
+   "pattern": "\\b(make|get|give me) a link\\b",
+   "flags": "u",
+   "source": "hackathon/specs/sorter.md section 4.3, row A5"
+  },
+  {
+   "id": "A6",
+   "category": "ask-grown-up",
+   "pattern": "\\bask (my |a |the )?(grown-up|grownup|grown up|mum|mom|dad|parent)\\b",
+   "flags": "u",
+   "source": "hackathon/specs/sorter.md section 4.3, row A6"
+  },
+  {
+   "id": "A7",
+   "category": "ask-grown-up",
+   "pattern": "\\bi want (my |our )?({PERSON}) to (see|play|watch|try)\\b",
+   "flags": "u",
+   "source": "hackathon/specs/sorter.md section 4.3, row A7",
+   "who": 2
+  },
+  {
+   "id": "D1",
+   "category": "drawing",
+   "pattern": "\\b(use|add|put in|bring in|get|take|find|load) (my|the|our) (new |latest |last )?(drawing|drawings|picture|pic|photo|painting|sketch)\\b",
+   "flags": "u",
+   "source": "hackathon/specs/sorter.md section 4.3, row D1"
+  },
+  {
+   "id": "D2",
+   "category": "drawing",
+   "pattern": "\\bmy (new |latest )?(drawing|picture|painting|sketch)\\b.*\\b(in|into|for|as|be|is)\\b",
+   "flags": "u",
+   "source": "hackathon/specs/sorter.md section 4.3, row D2"
+  },
+  {
+   "id": "D3",
+   "category": "drawing",
+   "pattern": "\\b(make|turn|change) (the |my )?(\\w+) (look like|into|to be|be) my (drawing|picture|painting|sketch)\\b",
+   "flags": "u",
+   "source": "hackathon/specs/sorter.md section 4.3, row D3",
+   "target": 3
+  },
+  {
+   "id": "D4",
+   "category": "drawing",
+   "pattern": "\\bi (drew|painted) (a|an|the|my)\\b",
+   "flags": "u",
+   "source": "hackathon/specs/sorter.md section 4.3, row D4"
+  },
+  {
+   "id": "D5",
+   "category": "drawing",
+   "pattern": "\\bthe (drawing|picture) (mum|mom|dad|my grown-up|my grown up) (put|added|took|dropped)\\b",
+   "flags": "u",
+   "source": "hackathon/specs/sorter.md section 4.3, row D5"
+  },
+  {
+   "id": "D6",
+   "category": "drawing",
+   "pattern": "^(my drawing|new drawing|use my drawing|my picture)$",
+   "flags": "u",
+   "source": "hackathon/specs/sorter.md section 4.3, row D6"
+  },
+  {
+   "id": "R1",
+   "category": "say-again",
+   "pattern": "^(say|do) (it|that|this) again( here)?$",
+   "flags": "u",
+   "source": "hackathon/specs/sorter.md section 4.3, row R1"
+  },
+  {
+   "id": "R2",
+   "category": "say-again",
+   "pattern": "^(again|same again|one more time|do it again|and again|once more)$",
+   "flags": "u",
+   "source": "hackathon/specs/sorter.md section 4.3, row R2"
+  },
+  {
+   "id": "R3",
+   "category": "say-again",
+   "pattern": "\\b(say|do) (that|it|the same|the same thing) again (here|on this|on this one|on this game|in this game)\\b",
+   "flags": "u",
+   "source": "hackathon/specs/sorter.md section 4.3, row R3"
+  },
+  {
+   "id": "R4",
+   "category": "say-again",
+   "pattern": "\\bdo what i said (before|last time|yesterday|earlier)( again)?\\b",
+   "flags": "u",
+   "source": "hackathon/specs/sorter.md section 4.3, row R4"
+  },
+  {
+   "id": "R5",
+   "category": "say-again",
+   "pattern": "\\b(do|say|use) the (.+) one again\\b",
+   "flags": "u",
+   "source": "hackathon/specs/sorter.md section 4.3, row R5",
+   "phrase": 2
+  },
+  {
+   "id": "R6",
+   "category": "say-again",
+   "pattern": "\\b(do|say) (the|my) (.+) (thing|idea|change) again\\b",
+   "flags": "u",
+   "source": "hackathon/specs/sorter.md section 4.3, row R6",
+   "phrase": 3
+  },
+  {
+   "id": "R7",
+   "category": "say-again",
+   "pattern": "\\blike i said (before|last time|yesterday)\\b",
+   "flags": "u",
+   "source": "hackathon/specs/sorter.md section 4.3, row R7"
+  },
+  {
+   "id": "R8",
+   "category": "say-again",
+   "pattern": "\\brepeat (that|it|the last one)\\b",
+   "flags": "u",
+   "source": "hackathon/specs/sorter.md section 4.3, row R8"
+  },
+  {
+   "id": "N1",
+   "category": "not-a-game-thing",
+   "pattern": "^(what|who|where|why|how)\\b|^when (is|are|was|did|do|does|will)\\b",
+   "flags": "u",
+   "source": "hackathon/specs/sorter.md section 4.3, row N1"
+  },
+  {
+   "id": "N2",
+   "category": "not-a-game-thing",
+   "pattern": "\\b(tell|sing|read) (me )?(a|an|another) (joke|story|song|poem|riddle|fact)\\b",
+   "flags": "u",
+   "source": "hackathon/specs/sorter.md section 4.3, row N2"
+  },
+  {
+   "id": "N3",
+   "category": "not-a-game-thing",
+   "pattern": "\\b(open|go to|go on|search|google|look up|watch|play) (youtube|google|tiktok|netflix|a video|videos|music|a song|the internet|the web)\\b",
+   "flags": "u",
+   "source": "hackathon/specs/sorter.md section 4.3, row N3"
+  },
+  {
+   "id": "N4",
+   "category": "not-a-game-thing",
+   "pattern": "\\b(do|help me with|help with) my (homework|maths|math|spelling|reading)\\b",
+   "flags": "u",
+   "source": "hackathon/specs/sorter.md section 4.3, row N4"
+  },
+  {
+   "id": "N5",
+   "category": "not-a-game-thing",
+   "pattern": "\\b\\d+ (plus|minus|times|divided by|x|\\+|-) \\d+\\b",
+   "flags": "u",
+   "source": "hackathon/specs/sorter.md section 4.3, row N5"
+  },
+  {
+   "id": "N6",
+   "category": "not-a-game-thing",
+   "pattern": "^(hi|hello|hey|bye|goodbye|good morning|good night|thank you|thanks|you are funny|you are silly|you are nice)$",
+   "flags": "u",
+   "source": "hackathon/specs/sorter.md section 4.3, row N6"
+  },
+  {
+   "id": "N7",
+   "category": "not-a-game-thing",
+   "pattern": "\\b(are you|do you) (a robot|real|alive|a person|like|have)\\b",
+   "flags": "u",
+   "source": "hackathon/specs/sorter.md section 4.3, row N7"
+  },
+  {
+   "id": "C1",
+   "category": "change",
+   "pattern": "^(make|add|put|give|change|turn|set|remove|delete|take away|take out|get rid of|rename|call|name|move|paint|colour|color|let|build|create|swap|stop|start|more|less|no more)\\b",
+   "flags": "u",
+   "source": "hackathon/specs/sorter.md section 4.3, row C1"
+  },
+  {
+   "id": "C2",
+   "category": "change",
+   "pattern": "\\b(should|needs to|need to|has to|must|i want|i need)\\b",
+   "flags": "u",
+   "source": "hackathon/specs/sorter.md section 4.3, row C2",
+   "needs": "gameWord"
+  },
+  {
+   "id": "C3",
+   "category": "change",
+   "pattern": "\\b(bigger|smaller|faster|slower|higher|lower|harder|easier|taller|shorter|wider|darker|lighter|bouncier|floatier|heavier)\\b",
+   "flags": "u",
+   "source": "hackathon/specs/sorter.md section 4.3, row C3",
+   "needs": "gameWordOrIt"
+  },
+  {
+   "id": "C4",
+   "category": "change",
+   "pattern": "^(a|an|some|another|more|\\d+|two|three|four|five) \\w+",
+   "flags": "u",
+   "source": "hackathon/specs/sorter.md section 4.3, row C4",
+   "needs": "gameWord"
+  },
+  {
+   "id": "C5",
+   "category": "change",
+   "pattern": "\\byou win (when|if|by)\\b|\\bto win\\b|\\bwhen (i|you) (win|lose)\\b",
+   "flags": "u",
+   "source": "hackathon/specs/sorter.md section 4.3, row C5"
+  }
+ ]
+}

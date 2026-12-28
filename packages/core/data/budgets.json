@@ -1,0 +1,10 @@
+{
+  "source": "hackathon/specs/builder.md section 3 and hackathon/specs/guest.md section 2.4",
+  "perChange": {
+    "me": { "turns": 8, "seconds": 90, "usd": 0.15 },
+    "guest": { "turns": 6, "seconds": 60, "usd": 0.08 }
+  },
+  "perVisitor": { "changes": 8, "wrecks": 3, "seconds": 600, "usd": 0.4 },
+  "visits": { "perHour": 3, "perDay": 10 },
+  "patchOps": { "rule": 80, "model": 12 }
+}

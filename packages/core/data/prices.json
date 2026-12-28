@@ -1,0 +1,7 @@
+{
+  "note": "Prices are not filled in. A null price means cost() returns null and pages say the cost was not measured. Fill each entry from the provider's own price page and set checked to that date.",
+  "models": {
+    "claude-haiku-5-5": { "in_per_mtok": null, "out_per_mtok": null, "source": null, "checked": null },
+    "claude-sonnet-5-6": { "in_per_mtok": null, "out_per_mtok": null, "source": null, "checked": null }
+  }
+}

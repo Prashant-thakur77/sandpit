@@ -1,0 +1,19 @@
+{
+  "source": "hackathon/specs/kit.md section 3.3 (the 24 named colours and COLOR_PAIRS)",
+  "colors": {
+    "red": "#e03131", "rose": "#f783ac", "orange": "#f76707",
+    "peach": "#ffc9a3", "yellow": "#ffd43b", "gold": "#f2b705",
+    "green": "#2f9e44", "lime": "#94d82d", "teal": "#0c8599",
+    "mint": "#96f2d7", "blue": "#1c7ed6", "navy": "#1b2a6b",
+    "sky": "#8fd3ff", "night": "#151a3a", "purple": "#9c36b5",
+    "violet": "#7048e8", "pink": "#ff7eb6", "cream": "#fff3d6",
+    "brown": "#8d5524", "sand": "#e9c98b", "black": "#1a1a1a",
+    "grey": "#868e96", "white": "#ffffff", "silver": "#ced4da"
+  },
+  "pairs": [
+    ["red", "rose"], ["orange", "peach"], ["yellow", "gold"], ["green", "lime"],
+    ["teal", "mint"], ["blue", "navy"], ["sky", "night"], ["purple", "violet"],
+    ["pink", "cream"], ["brown", "sand"], ["black", "grey"], ["white", "silver"]
+  ],
+  "spoken": { "gray": "grey", "dark blue": "navy", "light blue": "sky", "light green": "lime" }
+}

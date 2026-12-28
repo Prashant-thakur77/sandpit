@@ -1,0 +1,12 @@
+{
+  "source": "hackathon/specs/memory.md section 4. Starting thresholds, not tuned yet.",
+  "K": 60,
+  "MARGIN": 0.0015,
+  "FLOOR": 0.0170,
+  "AGREE_TOP": 3,
+  "AGREE_MIN": 2,
+  "MAX_OPTIONS": 3,
+  "SINGLE_LEAD": 0.15,
+  "frames": ["go back to when", "go back to", "go back when", "back to when", "make it like when", "make it like", "the one where", "the one with", "when"],
+  "stopWords": ["the", "a", "an", "was", "were", "is", "it", "my", "i", "there", "had", "has", "to", "of", "and"]
+}

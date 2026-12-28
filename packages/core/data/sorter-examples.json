@@ -1,0 +1,608 @@
+{
+ "source": "hackathon/specs/sorter.md section 4.3, every example sentence. needsLast marks a sentence with nothing to build in it: it sorts when a change was said just before, and asks what to do when not.",
+ "examples": [
+  {
+   "text": "go forward",
+   "category": "forward"
+  },
+  {
+   "text": "go forwards again",
+   "category": "forward"
+  },
+  {
+   "text": "redo",
+   "category": "forward"
+  },
+  {
+   "text": "redo that",
+   "category": "forward"
+  },
+  {
+   "text": "go back to now",
+   "category": "forward"
+  },
+  {
+   "text": "take me to the newest one",
+   "category": "forward"
+  },
+  {
+   "text": "undo the undo",
+   "category": "forward"
+  },
+  {
+   "text": "undo that go back",
+   "category": "forward"
+  },
+  {
+   "text": "bring back my new stuff",
+   "category": "forward"
+  },
+  {
+   "text": "put my new changes back",
+   "category": "forward"
+  },
+  {
+   "text": "next one",
+   "category": "forward"
+  },
+  {
+   "text": "go to the next dot",
+   "category": "forward"
+  },
+  {
+   "text": "skip ahead",
+   "category": "forward"
+  },
+  {
+   "text": "slide forward",
+   "category": "forward"
+  },
+  {
+   "text": "go to the end",
+   "category": "forward"
+  },
+  {
+   "text": "go back",
+   "category": "go-back"
+  },
+  {
+   "text": "undo",
+   "category": "go-back"
+  },
+  {
+   "text": "oops",
+   "category": "go-back"
+  },
+  {
+   "text": "go back one",
+   "category": "go-back"
+  },
+  {
+   "text": "go back two dots",
+   "category": "go-back"
+  },
+  {
+   "text": "go back to when the cat was purple",
+   "category": "go-back"
+  },
+  {
+   "text": "put it back like it was before",
+   "category": "go-back"
+  },
+  {
+   "text": "change it back",
+   "category": "go-back"
+  },
+  {
+   "text": "I liked it better before",
+   "category": "go-back"
+  },
+  {
+   "text": "take me back to the one with the dragon",
+   "category": "go-back"
+  },
+  {
+   "text": "go back to the last one that worked",
+   "category": "go-back"
+  },
+  {
+   "text": "the old one",
+   "category": "go-back"
+  },
+  {
+   "text": "pull the line back",
+   "category": "go-back"
+  },
+  {
+   "text": "go back to the purple one",
+   "category": "go-back"
+  },
+  {
+   "text": "go back to when it still worked but keep my drawing",
+   "category": "go-back"
+  },
+  {
+   "text": "do it both ways",
+   "category": "both-ways",
+   "needsLast": true
+  },
+  {
+   "text": "both ways",
+   "category": "both-ways",
+   "needsLast": true
+  },
+  {
+   "text": "show me two ways",
+   "category": "both-ways",
+   "needsLast": true
+  },
+  {
+   "text": "try it two ways",
+   "category": "both-ways",
+   "needsLast": true
+  },
+  {
+   "text": "do it both ways: make the sky spooky",
+   "category": "both-ways"
+  },
+  {
+   "text": "make the cat bigger both ways",
+   "category": "both-ways"
+  },
+  {
+   "text": "give me two versions of a dragon",
+   "category": "both-ways"
+  },
+  {
+   "text": "a different way",
+   "category": "both-ways",
+   "needsLast": true
+  },
+  {
+   "text": "do it a different way",
+   "category": "both-ways",
+   "needsLast": true
+  },
+  {
+   "text": "try some other way",
+   "category": "both-ways",
+   "needsLast": true
+  },
+  {
+   "text": "show me both",
+   "category": "both-ways",
+   "needsLast": true
+  },
+  {
+   "text": "make two kinds and let me pick",
+   "category": "both-ways",
+   "needsLast": true
+  },
+  {
+   "text": "do one way and one way",
+   "category": "both-ways",
+   "needsLast": true
+  },
+  {
+   "text": "can you do that two different ways",
+   "category": "both-ways",
+   "needsLast": true
+  },
+  {
+   "text": "do this later: add a dragon",
+   "category": "later"
+  },
+  {
+   "text": "later add a dragon",
+   "category": "later"
+  },
+  {
+   "text": "add a dragon later",
+   "category": "later"
+  },
+  {
+   "text": "save this for later, a level with ice",
+   "category": "later"
+  },
+  {
+   "text": "not now, make a boss",
+   "category": "later"
+  },
+  {
+   "text": "park that",
+   "category": "later",
+   "needsLast": true
+  },
+  {
+   "text": "do it tonight",
+   "category": "later",
+   "needsLast": true
+  },
+  {
+   "text": "build a castle while I sleep",
+   "category": "later"
+  },
+  {
+   "text": "make a second level tomorrow",
+   "category": "later"
+  },
+  {
+   "text": "remember this for later: the cat can fly",
+   "category": "later"
+  },
+  {
+   "text": "I have an idea for later: lava",
+   "category": "later"
+  },
+  {
+   "text": "add a dragon another day",
+   "category": "later"
+  },
+  {
+   "text": "try it when I'm asleep",
+   "category": "later",
+   "needsLast": true
+  },
+  {
+   "text": "keep that idea for later",
+   "category": "later",
+   "needsLast": true
+  },
+  {
+   "text": "when it breaks go back for me",
+   "category": "standing-order"
+  },
+  {
+   "text": "if the game breaks, put it back",
+   "category": "standing-order"
+  },
+  {
+   "text": "always go back when it breaks",
+   "category": "standing-order"
+  },
+  {
+   "text": "go back for me whenever something goes wrong",
+   "category": "standing-order"
+  },
+  {
+   "text": "always show me both ways",
+   "category": "standing-order"
+  },
+  {
+   "text": "from now on do it two ways",
+   "category": "standing-order"
+  },
+  {
+   "text": "read it out loud",
+   "category": "standing-order"
+  },
+  {
+   "text": "say everything out loud",
+   "category": "standing-order"
+  },
+  {
+   "text": "use your voice",
+   "category": "standing-order"
+  },
+  {
+   "text": "don't change my game overnight",
+   "category": "standing-order"
+  },
+  {
+   "text": "never touch my game while I sleep",
+   "category": "standing-order"
+  },
+  {
+   "text": "no night shift",
+   "category": "standing-order"
+  },
+  {
+   "text": "stop reading",
+   "category": "standing-order"
+  },
+  {
+   "text": "stop going back by yourself",
+   "category": "standing-order"
+  },
+  {
+   "text": "stop showing me both ways",
+   "category": "standing-order"
+  },
+  {
+   "text": "you can change my game overnight",
+   "category": "standing-order"
+  },
+  {
+   "text": "ask me before big changes",
+   "category": "standing-order"
+  },
+  {
+   "text": "you don't have to ask",
+   "category": "standing-order"
+  },
+  {
+   "text": "show grandma",
+   "category": "ask-grown-up"
+  },
+  {
+   "text": "show my game to grandma",
+   "category": "ask-grown-up"
+  },
+  {
+   "text": "send it to my dad",
+   "category": "ask-grown-up"
+  },
+  {
+   "text": "share it with my friends",
+   "category": "ask-grown-up"
+  },
+  {
+   "text": "can nana play it",
+   "category": "ask-grown-up"
+  },
+  {
+   "text": "let my cousin have a go",
+   "category": "ask-grown-up"
+  },
+  {
+   "text": "I want my teacher to see it",
+   "category": "ask-grown-up"
+  },
+  {
+   "text": "put it online",
+   "category": "ask-grown-up"
+  },
+  {
+   "text": "publish my game",
+   "category": "ask-grown-up"
+  },
+  {
+   "text": "make a link",
+   "category": "ask-grown-up"
+  },
+  {
+   "text": "ask my grown-up",
+   "category": "ask-grown-up"
+  },
+  {
+   "text": "post the game on the internet",
+   "category": "ask-grown-up"
+  },
+  {
+   "text": "can everyone see it",
+   "category": "ask-grown-up"
+  },
+  {
+   "text": "share this",
+   "category": "ask-grown-up"
+  },
+  {
+   "text": "use my new drawing",
+   "category": "drawing"
+  },
+  {
+   "text": "use my drawing for the cat",
+   "category": "drawing"
+  },
+  {
+   "text": "put in my picture",
+   "category": "drawing"
+  },
+  {
+   "text": "make the cat look like my drawing",
+   "category": "drawing"
+  },
+  {
+   "text": "turn the baddie into my drawing",
+   "category": "drawing"
+  },
+  {
+   "text": "I drew a dragon, use it",
+   "category": "drawing"
+  },
+  {
+   "text": "my drawing can be the hero",
+   "category": "drawing"
+  },
+  {
+   "text": "add my painting as the flag",
+   "category": "drawing"
+  },
+  {
+   "text": "get the picture mum put in the folder",
+   "category": "drawing"
+  },
+  {
+   "text": "the drawing dad added",
+   "category": "drawing"
+  },
+  {
+   "text": "my drawing",
+   "category": "drawing"
+  },
+  {
+   "text": "bring in my sketch",
+   "category": "drawing"
+  },
+  {
+   "text": "find my latest drawing",
+   "category": "drawing"
+  },
+  {
+   "text": "I painted a monster",
+   "category": "drawing"
+  },
+  {
+   "text": "say it again",
+   "category": "say-again"
+  },
+  {
+   "text": "do that again",
+   "category": "say-again"
+  },
+  {
+   "text": "again",
+   "category": "say-again"
+  },
+  {
+   "text": "one more time",
+   "category": "say-again"
+  },
+  {
+   "text": "say it again here",
+   "category": "say-again"
+  },
+  {
+   "text": "do the same thing again on this game",
+   "category": "say-again"
+  },
+  {
+   "text": "do what I said yesterday",
+   "category": "say-again"
+  },
+  {
+   "text": "do the purple one again",
+   "category": "say-again"
+  },
+  {
+   "text": "say my dragon idea again",
+   "category": "say-again"
+  },
+  {
+   "text": "like I said before",
+   "category": "say-again"
+  },
+  {
+   "text": "repeat that",
+   "category": "say-again"
+  },
+  {
+   "text": "same again",
+   "category": "say-again"
+  },
+  {
+   "text": "do the jumping thing again",
+   "category": "say-again"
+  },
+  {
+   "text": "once more",
+   "category": "say-again"
+  },
+  {
+   "text": "what is the biggest animal",
+   "category": "not-a-game-thing"
+  },
+  {
+   "text": "tell me a joke",
+   "category": "not-a-game-thing"
+  },
+  {
+   "text": "who made you",
+   "category": "not-a-game-thing"
+  },
+  {
+   "text": "open youtube",
+   "category": "not-a-game-thing"
+  },
+  {
+   "text": "play a song",
+   "category": "not-a-game-thing"
+  },
+  {
+   "text": "do my homework",
+   "category": "not-a-game-thing"
+  },
+  {
+   "text": "what is 7 times 8",
+   "category": "not-a-game-thing"
+  },
+  {
+   "text": "hello",
+   "category": "not-a-game-thing"
+  },
+  {
+   "text": "thank you",
+   "category": "not-a-game-thing"
+  },
+  {
+   "text": "are you real",
+   "category": "not-a-game-thing"
+  },
+  {
+   "text": "why is the sea salty",
+   "category": "not-a-game-thing"
+  },
+  {
+   "text": "read me a story",
+   "category": "not-a-game-thing"
+  },
+  {
+   "text": "how far is the moon",
+   "category": "not-a-game-thing"
+  },
+  {
+   "text": "search the internet for trains",
+   "category": "not-a-game-thing"
+  },
+  {
+   "text": "make the cat jump higher",
+   "category": "change"
+  },
+  {
+   "text": "make the sky pink",
+   "category": "change"
+  },
+  {
+   "text": "add a dragon",
+   "category": "change"
+  },
+  {
+   "text": "add three coins",
+   "category": "change"
+  },
+  {
+   "text": "the cat should be faster",
+   "category": "change"
+  },
+  {
+   "text": "I want a bigger cat",
+   "category": "change"
+  },
+  {
+   "text": "more coins",
+   "category": "change"
+  },
+  {
+   "text": "a dragon",
+   "category": "change"
+  },
+  {
+   "text": "get rid of the blob",
+   "category": "change"
+  },
+  {
+   "text": "call the cat Zorblax",
+   "category": "change"
+  },
+  {
+   "text": "you win when you get all the coins",
+   "category": "change"
+  },
+  {
+   "text": "make it harder",
+   "category": "change"
+  },
+  {
+   "text": "the dragon needs to breathe fire",
+   "category": "change"
+  },
+  {
+   "text": "paint the ground purple",
+   "category": "change"
+  },
+  {
+   "text": "turn the cat into a robot",
+   "category": "change"
+  }
+ ]
+}

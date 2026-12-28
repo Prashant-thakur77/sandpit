@@ -1,0 +1,26 @@
+{
+  "source": "hackathon/specs/kit.md section 3.1 (settings schema). Mirrored here so the rule path can clamp without importing the kit. The kit's validateGame stays the authority.",
+  "world": { "width": 800, "height": 450, "groundY": 410, "gravity": { "min": 200, "max": 3000, "default": 1400 } },
+  "name": { "min": 1, "max": 40 },
+  "hero": {
+    "nameMax": 24,
+    "size": { "min": 16, "max": 160, "default": 48 },
+    "speed": { "min": 40, "max": 600, "default": 220 },
+    "jump": { "min": 0, "max": 1200, "default": 520 },
+    "lives": { "min": 1, "max": 9, "default": 3 }
+  },
+  "things": {
+    "max": 80,
+    "nameMax": 24,
+    "w": { "min": 8, "max": 800 },
+    "h": { "min": 8, "max": 450 },
+    "points": { "min": 0, "max": 100, "default": 1 },
+    "move": { "range": { "min": 0, "max": 600 }, "speed": { "min": 0, "max": 400 } }
+  },
+  "rules": { "seconds": { "min": 5, "max": 600, "default": 30 } },
+  "text": { "max": 60 },
+  "shapes": ["cat", "dog", "robot", "blob", "dragon", "bird", "fish", "star", "box", "ball", "tree", "cloud", "coin", "flag", "spike", "drawing"],
+  "kinds": ["platform", "coin", "enemy", "flag", "spike", "decor"],
+  "wins": ["reach-flag", "collect-all", "survive"],
+  "touchEnemy": ["lose-life", "bounce", "nothing"]
+}
