@@ -1,6 +1,6 @@
 // Records the guest page on the laptop stand-in and builds docs/assets/hero.gif, first-screen.png and try.png.
 // Steps: type "make the cat jump higher", Go, wait for the dot, hold Wreck everything, wait for the broken game,
-// pull the line back one dot, wait for the game to play. Run: pnpm capture
+// pull the line back one dot, wait for the game to play. Run: pnpm capture (or pnpm capture --stills for the two pictures alone)
 import { spawnSync } from 'node:child_process';
 import { mkdirSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -113,12 +113,29 @@ async function main(): Promise<void> {
     await page.goto(`${line.url}/`);
     await page.waitFor(`${DOTS} > 0`, 'the first screen');
     await sleep(1200);
+    // A parked idea from the night shift may be on show. Put it aside so the picture is the game itself.
+    if (await page.evaluate<boolean>(`Boolean(${button('Not now')})`)) {
+      await page.evaluate(`${button('Not now')}.click()`);
+      await page.waitFor(`!${button('Not now')}`, 'the parked idea to go');
+      await sleep(1200);
+    }
+    // The page is taller than the window. Grow the window so the game, the box and the line of dots are in one picture.
+    const bottom = await page.evaluate<number>(`Math.ceil((document.querySelector('.track')?.closest('section, .line, div')?.getBoundingClientRect().bottom ?? 0) + window.scrollY)`);
+    const full = await page.evaluate<number>(`document.documentElement.scrollHeight`);
+    await page.resize(WIDTH, Math.min(Math.max(bottom + 48, 800), full, 1600));
+    await sleep(600);
     await page.screenshot(join(ASSETS, 'first-screen.png'));
+    await page.resize(WIDTH, 800);
 
     await page.goto(`${line.url}/try`);
     await page.waitFor(button('Try it yourself'), 'the Try it yourself button');
     await sleep(600);
     await page.screenshot(join(ASSETS, 'try.png'));
+    // `pnpm capture --stills` stops here and leaves hero.gif as it is.
+    if (process.argv.includes('--stills')) {
+      process.stdout.write(`docs/assets: ${readdirSync(ASSETS).join(', ')}\n`);
+      return;
+    }
 
     // The visit.
     await page.resize(WIDTH, HEIGHT);

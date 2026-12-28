@@ -172,7 +172,7 @@ are guesses.
 | `list` | `sprite-env sprite list` | Guess, unverified | The Line checks the names it knows, one at a time |
 | `help` | `sprite-env sprite --help` | Guess, unverified | The self-test says the tool was not found |
 
-When the Line starts it runs `probeControl`: each read-only form (`help`, `get`,
+When the Line starts it runs `probeControl`: each form that changes nothing (`help`, `get`,
 `listCheckpoints`, `list`) once against the child's pit, plus the pit's `/health` and
 `/checkpoints`. The report says which forms worked and keeps the start of the tool's own help text,
 so a wrong guess is found in one call. It is written to `ops.jsonl` and shown on the grown-up page.

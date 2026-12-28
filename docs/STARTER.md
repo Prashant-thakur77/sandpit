@@ -100,7 +100,7 @@ Every command form is in `packages/drivers/src/grants/commands.json`, each marke
 - Guesses: `checkpoint`, `fork`, `start`, `stop`, `listCheckpoints`, `selfListCheckpoints`,
   `deleteCheckpoint`, `get`, `list`, `help`.
 
-When the Line starts on an account it runs `probeControl`, which tries each read-only form once
+When the Line starts on an account it runs `probeControl`, which tries each form that changes nothing once
 and changes nothing. Read the result on the grown-up page under "How Sandpit controls its
 computers", or in `ops.jsonl` in the Line's data folder (the line with `"op":"probe"`). The report
 also holds the start of the tool's own help text. For a form that failed, correct its `argv` in

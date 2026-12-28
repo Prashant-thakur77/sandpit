@@ -485,7 +485,7 @@ export const MEMORY_COLUMNS = [
   'Failed',
 ] as const;
 
-const MODE_WORDS: Record<MemoryMode, string> = { fused: 'All together (fused)', keyword: 'Exact words only (keyword)', dense: 'Meaning only (dense)' };
+const MODE_WORDS: Record<MemoryMode, string> = { fused: 'All together (fused)', keyword: 'Exact words alone (keyword)', dense: 'Meaning alone (dense)' };
 
 export function memoryCells(rows: readonly MemoryRow[]): string[][] {
   return rows.map((row) => [
