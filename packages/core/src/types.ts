@@ -1,4 +1,4 @@
-// Shared shapes from hackathon/specs/contracts.md. Types only: nothing here runs.
+// Shared shapes from the contracts spec. Types only: nothing here runs.
 
 export type Color = string;
 

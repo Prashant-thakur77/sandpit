@@ -1,5 +1,5 @@
 // The family folder as the Line sees it: the list of filed versions, and a drawing from the folder
-// put into the game. Source: hackathon/specs/family-folder.md. The decisions are in packages/core.
+// put into the game. Source: the family-folder spec. The decisions are in packages/core.
 import { checkDrawing, drawingPatch, drawingPath, errorText, line, newestDrawing, preCheckpoint, stepText, summarise, viewDots } from '@sandpit/core';
 import type { Game, JsonPatch } from '@sandpit/core';
 import { checkpointWithRetry, fileDot, saveDot } from './change.js';

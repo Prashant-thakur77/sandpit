@@ -1,5 +1,5 @@
 // The builder loop: one change to the game, made by a model through three tools.
-// Source: hackathon/specs/builder.md section 4.5 and contracts.md section 6 with addendum 12.
+// Source: the builder spec section 4.5 and contracts.md section 6 with addendum 12.
 // The pit enforces every limit here; the prompt only describes them. Whether the change is
 // done is decided by the build's exit code and the play-test verdict, never by the model.
 import { lstat, mkdir, readFile, realpath, stat, writeFile } from 'node:fs/promises';

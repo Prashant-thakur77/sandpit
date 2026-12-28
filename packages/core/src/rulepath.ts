@@ -1,5 +1,5 @@
 // The rule path: the sentence shapes children ask for most, turned into a JSON patch by plain code.
-// Source: hackathon/specs/builder.md sections 4.1 and 4.2. The shapes, word lists, slots and
+// Source: the builder spec sections 4.1 and 4.2. The shapes, word lists, slots and
 // summaries are data in data/sentence-rules.json. Returns null when no shape matches, so the
 // sentence goes on to the quick path.
 import { errorText, line } from './childwords.js';

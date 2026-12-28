@@ -1,6 +1,6 @@
 // Hearing and speaking. A clip is held in memory for one call and then dropped: this file has no
 // way to write a file, and nothing here puts audio into the database or a log.
-// Source: hackathon/specs/hearing.md. The decisions are in packages/core.
+// Source: the hearing spec. The decisions are in packages/core.
 import type { Context, Hono } from 'hono';
 import {
   HEAR_MAX_BYTES, HEAR_PER_MINUTE, SPEAK_PER_MINUTE, acceptWord, clipRefusal, cutForSpeech, filterOk, line, sampleNotebook, selectKeyterms, shouldPause,

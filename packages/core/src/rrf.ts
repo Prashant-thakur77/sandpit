@@ -1,4 +1,4 @@
-// Reciprocal rank fusion. Source: hackathon/specs/memory.md section 3.
+// Reciprocal rank fusion. Source: the memory spec section 3.
 import { JUMP_DATA } from './data.js';
 
 export interface FusedHit { id: number; score: number; ranks: Record<string, number> }

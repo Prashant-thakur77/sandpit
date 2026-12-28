@@ -1,6 +1,6 @@
 // Moving along the line: restore to a dot, keep the newest dot on an "ahead" machine, switch machines,
 // carry allowed files, bring a folder-kept dot back from the family folder, and go back by memory.
-// Order of calls: hackathon/specs/line.md sections 2.4 to 2.7 and 4.6. The decisions are in packages/core.
+// Order of calls: the line spec sections 2.4 to 2.7 and 4.6. The decisions are in packages/core.
 import { randomBytes } from 'node:crypto';
 import { mkdir, readdir, rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';

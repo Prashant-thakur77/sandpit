@@ -1,6 +1,6 @@
 // Guests: a visitor gets a guest fork with the sample line, may wreck it, and pulls the line back.
 // The git twin is the same game on a second fork whose one way back is git.
-// Source: hackathon/specs/guest.md. Guests never reach the child's Sprite or Notebook.
+// Source: the guest spec. Guests never reach the child's Sprite or Notebook.
 import { randomBytes } from 'node:crypto';
 import { appendFile, mkdir, readFile } from 'node:fs/promises';
 import { userInfo } from 'node:os';

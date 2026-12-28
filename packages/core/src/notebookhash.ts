@@ -1,5 +1,5 @@
 // The Notebook's fingerprint: sha256 of its canonical JSON, shown on restore receipts.
-// Source: hackathon/specs/contracts.md section 7 and hackathon/specs/notebook.md section 3.
+// Source: the contracts spec section 7 and the notebook spec section 3.
 import { createHash } from 'node:crypto';
 
 /** JSON with object keys sorted, no spaces, nulls kept. Undefined values are left out. */

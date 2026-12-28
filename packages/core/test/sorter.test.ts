@@ -35,7 +35,7 @@ describe('sorter S1: every example sentence of section 4.3', () => {
   });
 
   it('every rule row names where it came from', () => {
-    for (const row of rules.rules) expect(row.source).toMatch(/sorter\.md/u);
+    for (const row of rules.rules) expect(row.source).toMatch(/the sorter spec/u);
   });
 });
 

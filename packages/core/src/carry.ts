@@ -1,5 +1,5 @@
 // Carry forward ("keep this"): which files may travel with the child across a move.
-// Source: hackathon/specs/contracts.md addendum 11 (the list) and hackathon/specs/line.md section 4.6.
+// Source: the contracts spec addendum 11 (the list) and the line spec section 4.6.
 
 export type KeepWord = 'drawings' | 'rules' | 'settings';
 export interface CarryFile { path: string; bytes: number }

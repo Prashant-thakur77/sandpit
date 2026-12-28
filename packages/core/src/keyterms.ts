@@ -1,5 +1,5 @@
 // Which of the child's words are sent to the hearing call as keyterms.
-// Source: hackathon/specs/hearing.md section 4.2.
+// Source: the hearing spec section 4.2.
 import type { Game, WordRow } from './types.js';
 
 export type { WordRow } from './types.js';

@@ -1,5 +1,5 @@
 // Small facts about a game that decision code needs: colours, shapes and a range check.
-// The ranges come from data/ranges.json, mirrored from hackathon/specs/kit.md section 3.1.
+// The ranges come from data/ranges.json, mirrored from the kit spec section 3.1.
 // The kit's validateGame is the authority; checkGame here is the same list of rules in plain code,
 // so the rule path can stay inside the ranges without importing the kit.
 import { COLOR_DATA, RANGES } from './data.js';

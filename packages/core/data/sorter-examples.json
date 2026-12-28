@@ -1,5 +1,5 @@
 {
- "source": "hackathon/specs/sorter.md section 4.3, every example sentence. needsLast marks a sentence with nothing to build in it: it sorts when a change was said just before, and asks what to do when not.",
+ "source": "the sorter spec section 4.3, every example sentence. needsLast marks a sentence with nothing to build in it: it sorts when a change was said just before, and asks what to do when not.",
  "examples": [
   {
    "text": "go forward",

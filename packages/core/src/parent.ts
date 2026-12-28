@@ -1,5 +1,5 @@
 // Whose approval counts: the parent's passphrase, sign-in limits and session.
-// Source: hackathon/specs/grown-ups.md section 2.2. The model has no part in any of this.
+// Source: the grown-ups spec section 2.2. The model has no part in any of this.
 // node:crypto is used for scrypt, HMAC and constant-time compare; salts, clocks and secrets are arguments.
 import { createHmac, scryptSync, timingSafeEqual } from 'node:crypto';
 import type { ApprovalRow } from './types.js';

@@ -1,5 +1,5 @@
 {
-  "source": "hackathon/specs/memory.md section 4. Starting thresholds, not tuned yet.",
+  "source": "the memory spec section 4. Starting thresholds, not tuned yet.",
   "K": 60,
   "MARGIN": 0.0015,
   "FLOOR": 0.0170,

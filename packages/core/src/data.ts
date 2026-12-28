@@ -14,9 +14,9 @@ import openerWordsJson from '../data/opener-words.json' with { type: 'json' };
 import childwordsJson from '../data/childwords.json' with { type: 'json' };
 import consentJson from '../data/consent-v1.json' with { type: 'json' };
 
-/** Ranges of the settings schema. Source: hackathon/specs/kit.md section 3.1. */
+/** Ranges of the settings schema. Source: the kit spec section 3.1. */
 export const RANGES = rangesJson;
-/** The 24 named colours. Source: hackathon/specs/kit.md section 3.3. */
+/** The 24 named colours. Source: the kit spec section 3.3. */
 export const COLOR_DATA = colorsJson;
 export const FILTER_DATA = filterJson;
 export const PRICE_DATA = pricesJson;

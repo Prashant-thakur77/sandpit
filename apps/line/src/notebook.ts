@@ -1,4 +1,4 @@
-// The Notebook, the acts list and the opener. Source: hackathon/specs/notebook.md.
+// The Notebook, the acts list and the opener. Source: the notebook spec.
 // What is shown, crossed out, purged or said is decided in packages/core.
 import type { Hono } from 'hono';
 import {

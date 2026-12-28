@@ -1,5 +1,5 @@
 {
- "source": "PLAN.md section 7. Setting patterns and read-backs from hackathon/specs/notebook.md section 4.1; sorter rows from hackathon/specs/sorter.md section 4.3.",
+ "source": "PLAN.md section 7. Setting patterns and read-backs from the notebook spec section 4.1; sorter rows from the sorter spec section 4.3.",
  "orders": [
   {
    "key": "go-back-when-broken",
@@ -124,77 +124,77 @@
    "key": "go-back-when-broken",
    "off": false,
    "pattern": "\\b(when|if|whenever|every time|each time) (it|the game|my game|something|anything) (breaks|is broken|gets broken|goes wrong|stops working|crashes|dies)\\b.*\\b(go|put it|take it|bring it|slide|pull) back\\b( for me)?",
-   "source": "hackathon/specs/sorter.md section 4.3, row S1"
+   "source": "the sorter spec section 4.3, row S1"
   },
   {
    "id": "S2",
    "key": "go-back-when-broken",
    "off": false,
    "pattern": "\\b(go|put it|take it|bring it) back( for me)? (when|if|whenever|every time) (it|the game|something) (breaks|is broken|goes wrong|stops working)\\b",
-   "source": "hackathon/specs/sorter.md section 4.3, row S2"
+   "source": "the sorter spec section 4.3, row S2"
   },
   {
    "id": "S3",
    "key": "both-ways-for-looks",
    "off": false,
    "pattern": "\\b(always|every time|from now on)\\b.*\\b(both ways|two ways)\\b|\\b(both ways|two ways)\\b.*\\b(always|every time|from now on)\\b",
-   "source": "hackathon/specs/sorter.md section 4.3, row S3"
+   "source": "the sorter spec section 4.3, row S3"
   },
   {
    "id": "S4",
    "key": "read-aloud",
    "off": false,
    "pattern": "\\b(read|say|tell) ?(it|them|everything|things|that|stuff)?( to me)? (out loud|aloud)\\b|\\buse your voice\\b|\\b(always )?read to me\\b",
-   "source": "hackathon/specs/sorter.md section 4.3, row S4"
+   "source": "the sorter spec section 4.3, row S4"
   },
   {
    "id": "S5",
    "key": "no-night-changes",
    "off": false,
    "pattern": "\\b(do not|don't|dont|never|stop) (change|changing|touch|touching|work on|working on|build|building)( on)? (my game|it|anything|things|stuff) (overnight|at night|tonight|while i sleep|while i'm asleep|while i am asleep|when i'm asleep|when i am asleep)\\b|\\bno( more)? night shift\\b",
-   "source": "hackathon/specs/sorter.md section 4.3, row S5"
+   "source": "the sorter spec section 4.3, row S5"
   },
   {
    "id": "S6",
    "key": "read-aloud",
    "off": true,
    "pattern": "^(stop|do not|don't|dont|no more) (reading|talking|saying|read|talk)\\b",
-   "source": "hackathon/specs/sorter.md section 4.3, row S6"
+   "source": "the sorter spec section 4.3, row S6"
   },
   {
    "id": "S7",
    "key": "go-back-when-broken",
    "off": true,
    "pattern": "\\b(stop|do not|don't|dont) (going|go) back (for me|by yourself|on your own)\\b",
-   "source": "hackathon/specs/sorter.md section 4.3, row S7"
+   "source": "the sorter spec section 4.3, row S7"
   },
   {
    "id": "S8",
    "key": "both-ways-for-looks",
    "off": true,
    "pattern": "\\b(stop|do not|don't|dont) (showing|show|doing|do)( me)? (both ways|two ways)\\b",
-   "source": "hackathon/specs/sorter.md section 4.3, row S8"
+   "source": "the sorter spec section 4.3, row S8"
   },
   {
    "id": "S9",
    "key": "no-night-changes",
    "off": true,
    "pattern": "\\b(you can|it is ok to|it's ok to|you are allowed to) (change|work on|build) (my game|it|things) (overnight|at night|while i sleep)\\b",
-   "source": "hackathon/specs/sorter.md section 4.3, row S9"
+   "source": "the sorter spec section 4.3, row S9"
   },
   {
    "id": "S11",
    "key": "ask-before-big-changes",
    "off": false,
    "pattern": "\\bask( me)?( first)? before\\b.*\\bbig\\b( changes?| things?)?",
-   "source": "hackathon/specs/sorter.md section 4.3, row S11"
+   "source": "the sorter spec section 4.3, row S11"
   },
   {
    "id": "S12",
    "key": "ask-before-big-changes",
    "off": true,
    "pattern": "\\b(stop|do not|don't|dont) (asking|ask)( me)?( first| before)\\b|\\byou (do not|don't|dont) have to ask\\b",
-   "source": "hackathon/specs/sorter.md section 4.3, row S12"
+   "source": "the sorter spec section 4.3, row S12"
   },
   {
    "id": "S13",
@@ -202,7 +202,7 @@
    "off": true,
    "needs": "lastFiredOrder",
    "pattern": "^stop (doing )?that$",
-   "source": "hackathon/specs/sorter.md section 4.3, row S13"
+   "source": "the sorter spec section 4.3, row S13"
   },
   {
    "id": "S10",
@@ -210,7 +210,7 @@
    "off": false,
    "weak": true,
    "pattern": "^(always|every time|whenever|from now on|never)\\b",
-   "source": "hackathon/specs/sorter.md section 4.3, row S10"
+   "source": "the sorter spec section 4.3, row S10"
   }
  ]
 }

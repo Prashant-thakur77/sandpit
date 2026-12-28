@@ -1,5 +1,5 @@
 // The jump rule: is a memory search clear enough to go straight to a dot, or does the child pick?
-// Source: hackathon/specs/memory.md section 4. Thresholds are data in data/jump.json.
+// Source: the memory spec section 4. Thresholds are data in data/jump.json.
 // Starting values. The even-numbered outside phrases never produced a jump under them, so they were left unchanged.
 import { JUMP_DATA } from './data.js';
 import type { MemoryHit } from './types.js';

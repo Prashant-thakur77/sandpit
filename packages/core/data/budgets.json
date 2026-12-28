@@ -1,5 +1,5 @@
 {
-  "source": "hackathon/specs/builder.md section 3 and hackathon/specs/guest.md section 2.4",
+  "source": "the builder spec section 3 and the guest spec section 2.4",
   "perChange": {
     "me": { "turns": 8, "seconds": 90, "usd": 0.15 },
     "guest": { "turns": 6, "seconds": 60, "usd": 0.08 }

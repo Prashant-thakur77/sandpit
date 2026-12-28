@@ -1,5 +1,5 @@
 // The colour of a dot on the line, so "the purple one" can be found by eye.
-// Source: hackathon/specs/line.md section 2.1. Same sentence and patch, same colour, every time.
+// Source: the line spec section 2.1. Same sentence and patch, same colour, every time.
 import { COLORS, COLOR_NAMES, SPOKEN_COLORS, isColor, toHex } from './game.js';
 import type { JsonPatch } from './types.js';
 

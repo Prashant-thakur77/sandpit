@@ -1,5 +1,5 @@
 // The Line: which dot is "the last one that worked", what a move receipt says, how dots are shown.
-// Source: hackathon/specs/line.md sections 3 and 4.1, hackathon/specs/builder.md section 4.7.
+// Source: the line spec sections 3 and 4.1, the builder spec section 4.7.
 import type { DotRow, DotView, MoveReceipt, PlaytestVerdict } from './types.js';
 
 export { dotColor } from './dotcolor.js';

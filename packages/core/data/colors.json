@@ -1,5 +1,5 @@
 {
-  "source": "hackathon/specs/kit.md section 3.3 (the 24 named colours and COLOR_PAIRS)",
+  "source": "the kit spec section 3.3 (the 24 named colours and COLOR_PAIRS)",
   "colors": {
     "red": "#e03131", "rose": "#f783ac", "orange": "#f76707",
     "peach": "#ffc9a3", "yellow": "#ffd43b", "gold": "#f2b705",

@@ -1,5 +1,5 @@
 // Which lines are read aloud, and how long a spoken line may be.
-// Source: hackathon/specs/hearing.md section 4.5.
+// Source: the hearing spec section 4.5.
 import { active } from './orders.js';
 import type { OrderRow } from './types.js';
 

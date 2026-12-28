@@ -1,5 +1,5 @@
 // Sentence normalising shared by the sorter and the rule path.
-// Source: hackathon/specs/sorter.md section 4.1.
+// Source: the sorter spec section 4.1.
 
 const FILLER = /^(um+|uh+|er+|hey|ok|okay|so|and|well|please|sandpit)[ ,]+/u;
 const ASKING = [

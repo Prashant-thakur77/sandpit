@@ -1,5 +1,5 @@
 // The grown-up routes: setup, signing in, approvals, the watch link and "delete everything".
-// Source: hackathon/specs/grown-ups.md. Who may do what is decided in packages/core.
+// Source: the grown-ups spec. Who may do what is decided in packages/core.
 import { createHash, randomBytes } from 'node:crypto';
 import { rm } from 'node:fs/promises';
 import { join } from 'node:path';

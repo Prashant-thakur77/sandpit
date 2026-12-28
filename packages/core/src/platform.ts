@@ -1,7 +1,7 @@
 // The platform set-up for one family, as plain decisions: which Sprites exist, what each may reach,
 // which requests setup sends and in what order, and which read lets a request be skipped.
 // scripts/setup.ts prints this plan in a dry run and sends it in a real run.
-// Source: hackathon/specs/platform.md, contracts sections 2, 4 and 13, night-shift.md section 2.1.
+// Source: the platform spec, contracts sections 2, 4 and 13, night-shift.md section 2.1.
 import { turnTaking } from './plan.js';
 import { setRoleCommand } from './scripted.js';
 

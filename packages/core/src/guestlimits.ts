@@ -1,5 +1,5 @@
 // Guests: the per-visitor budget and the rule that guest requests are game changes and nothing else.
-// Source: hackathon/specs/guest.md sections 2.3, 2.4, 2.9 and 4. Guests never reach the child's Sprite or Notebook.
+// Source: the guest spec sections 2.3, 2.4, 2.9 and 4. Guests never reach the child's Sprite or Notebook.
 import { line } from './childwords.js';
 import { BUDGET_DATA } from './data.js';
 import type { Category } from './types.js';

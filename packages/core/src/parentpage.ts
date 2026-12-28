@@ -1,5 +1,5 @@
 // The grown-up page: the setup steps, the consent record, spend by day and the delete checklist.
-// Source: hackathon/specs/grown-ups.md sections 2.1, 2.3, 2.6 and 3. Plain code; no model has a part.
+// Source: the grown-ups spec sections 2.1, 2.3, 2.6 and 3. Plain code; no model has a part.
 import { createHash } from 'node:crypto';
 import { CONSENT_DATA } from './data.js';
 import type { ApprovalRow } from './types.js';

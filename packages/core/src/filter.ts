@@ -1,5 +1,5 @@
 // The personal-detail filter. A list of patterns, each with the reason it is there.
-// Source: hackathon/specs/notebook.md section 4.6, rules in data/filter.json.
+// Source: the notebook spec section 4.6, rules in data/filter.json.
 // It will miss things and will sometimes refuse a harmless sentence. No page may say otherwise.
 import { FILTER_DATA } from './data.js';
 

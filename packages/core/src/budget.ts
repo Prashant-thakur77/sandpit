@@ -1,5 +1,5 @@
 // Budgets: how many turns, seconds and how much spend one change may use, and the meter that counts them.
-// Source: hackathon/specs/builder.md section 3. Prices live in data/prices.json; a price that
+// Source: the builder spec section 3. Prices live in data/prices.json; a price that
 // is not filled in gives a cost of null, and a turn is then charged an even share of the budget.
 import { BUDGET_DATA, PRICE_DATA } from './data.js';
 import type { Budget, Used } from './types.js';

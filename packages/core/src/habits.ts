@@ -1,5 +1,5 @@
 // Habits: counts made by code from the dots and moves. The model never writes or words a habit.
-// Source: hackathon/specs/notebook.md section 4.2. No habit is about speed, time of day, mistakes or mood.
+// Source: the notebook spec section 4.2. No habit is about speed, time of day, mistakes or mood.
 import type { DotRow, Game, MoveRow, ParkedRow } from './types.js';
 
 export type HabitKey =

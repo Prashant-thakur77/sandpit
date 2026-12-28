@@ -1,6 +1,6 @@
 // Both ways: the same sentence built twice, once on the child's machine and once on a fork of the
 // save taken before it; the child keeps one. With no spare machine the one machine takes turns.
-// Source: hackathon/specs/both-ways.md sections 2.3 to 2.5 and 4.2. The decisions are in packages/core.
+// Source: the both-ways spec sections 2.3 to 2.5 and 4.2. The decisions are in packages/core.
 import { mkdir, readFile, rm, rmdir, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import {

@@ -1,6 +1,6 @@
 // Night shift and the other jobs that run with nobody awake: the night run on a fork, the morning
 // offer, keep and bin, tidy-up, the guest reset, the timing sample and the weekly card.
-// Source: hackathon/specs/night-shift.md. Every decision is in packages/core (night.ts, weekly.ts);
+// Source: the night-shift spec. Every decision is in packages/core (night.ts, weekly.ts);
 // this file gathers the facts, does what the decision says, and writes one `nights` row a job.
 import { appendFile, mkdir } from 'node:fs/promises';
 import { join } from 'node:path';

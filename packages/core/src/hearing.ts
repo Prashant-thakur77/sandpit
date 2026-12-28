@@ -1,5 +1,5 @@
 // Hearing: when a heard sentence waits for the child, how big a clip may be, and how often.
-// Source: hackathon/specs/hearing.md sections 3, 4.3 and 4.5. No model has a part in hearing.
+// Source: the hearing spec sections 3, 4.3 and 4.5. No model has a part in hearing.
 
 export const HEAR_MAX_BYTES = 262144;
 export const HEAR_PER_MINUTE = 20;

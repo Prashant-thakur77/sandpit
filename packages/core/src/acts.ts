@@ -1,5 +1,5 @@
 // The acts log: what the agent did by itself, in child words, each with its "because".
-// Source: hackathon/specs/notebook.md section 4.4. These 13 kinds are the whole set.
+// Source: the notebook spec section 4.4. These 13 kinds are the whole set.
 
 export type ActKind =
   | 'opener' | 'went-back' | 'both-ways' | 'read-aloud' | 'asked-first' | 'night-skipped'

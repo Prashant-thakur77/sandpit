@@ -1,5 +1,5 @@
 {
-  "source": "hackathon/specs/builder.md sections 4.1 and 4.2",
+  "source": "the builder spec sections 4.1 and 4.2",
   "placeholders": {
     "MAKE": "(?:make|set|change|turn|let|get|have)",
     "PAINT": "(?:make|set|change|turn|let|get|have|paint|colour|color)",

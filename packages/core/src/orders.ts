@@ -1,5 +1,5 @@
 // Standing orders: the fixed list, the sentences that set each, and when code fires them.
-// Source: hackathon/specs/notebook.md section 4.1 and hackathon/specs/sorter.md section 4.3,
+// Source: the notebook spec section 4.1 and the sorter spec section 4.3,
 // held as one list in data/orders.json. A sentence that matches none of these is never an order.
 import { ORDER_DATA } from './data.js';
 import type { ChangePath, JsonPatch, OrderKey, OrderRow, PlaytestVerdict } from './types.js';

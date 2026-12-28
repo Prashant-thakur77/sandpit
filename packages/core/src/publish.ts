@@ -1,5 +1,5 @@
 // What may be public: the alias and the newest working dot, and only after a parent said yes.
-// Source: hackathon/specs/grown-ups.md sections 2.4 and 4.
+// Source: the grown-ups spec sections 2.4 and 4.
 import type { ApprovalRow, DotRow } from './types.js';
 
 const ALIAS = /^[a-z0-9-]{1,40}$/u;

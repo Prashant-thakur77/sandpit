@@ -2,7 +2,7 @@
 // The reducers are the ones in bench/src/tables.ts, so a number has one way of being computed.
 // Files come from the evidence folder (SANDPIT_EVIDENCE, default docs/evidence) and, tagged live,
 // from SANDPIT_DATA/evidence. The natural-breakage table is counted from the Line database.
-// Source: hackathon/specs/proof.md section 2 and contracts section 12.
+// Source: the proof spec section 2 and contracts section 12.
 import { existsSync, readdirSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
 import { join, resolve } from 'node:path';

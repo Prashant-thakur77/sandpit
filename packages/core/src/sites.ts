@@ -1,5 +1,5 @@
 // Allowed sites: which host a blocked builder step wanted, and what the grown-up page shows for
-// each site request. Source: hackathon/specs/grown-ups.md section 2.5. The egress policy itself is
+// each site request. Source: the grown-ups spec section 2.5. The egress policy itself is
 // changed by the person who installed Sandpit, with the command this file gives.
 import { allowSiteCommand, validHost } from './platform.js';
 

@@ -1,5 +1,5 @@
 // The quick path: one model call that answers with a JSON patch, and the strict reading of that answer.
-// Source: hackathon/specs/builder.md section 4.4. The patch is then checked by patch.ts; the
+// Source: the builder spec section 4.4. The patch is then checked by patch.ts; the
 // model's summary is shown and nothing reads it as a decision.
 import { line } from './childwords.js';
 import { RANGES } from './data.js';
@@ -56,7 +56,7 @@ export function quickPrompt(sentence: string, game: Game, hasRules: boolean, not
   return { system, user, maxTokens: 800, timeoutMs: 12000 };
 }
 
-/** The lines added to the quick prompt when a second way is asked for. Source: hackathon/specs/both-ways.md 4.2. */
+/** The lines added to the quick prompt when a second way is asked for. Source: the both-ways spec 4.2. */
 export function differentWayLines(summaryA: string, patchA: unknown): string[] {
   return [
     `Another builder already did it this way: ${JSON.stringify(summaryA)}. Its patch was: ${JSON.stringify(patchA)}.`,

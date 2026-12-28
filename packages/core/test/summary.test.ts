@@ -133,8 +133,8 @@ describe('game facts and data', () => {
   });
 
   it('the ranges file names the kit spec as its source', () => {
-    expect(JSON.stringify(ranges)).toContain('kit.md');
-    expect(colors.source).toContain('kit.md');
+    expect(JSON.stringify(ranges)).toContain('the kit spec');
+    expect(colors.source).toContain('the kit spec');
   });
 
   it('colour helpers', () => {

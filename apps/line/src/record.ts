@@ -2,7 +2,7 @@
 // Kept: each stream event of a change with its time offset, moves, wrecks and what came of them,
 // the terminal listings and the line snapshots. Never kept: sound, request bodies, headers, cookies,
 // or the visitor's id (a fixed word stands in for it).
-// Source: hackathon/specs/guest.md section 2.10.
+// Source: the guest spec section 2.10.
 import { mkdir, rename, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import type { Hono } from 'hono';

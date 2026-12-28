@@ -1,4 +1,4 @@
-// The three kit templates, as printed in hackathon/specs/kit.md section 4.8.
+// The three kit templates, as printed in the kit spec section 4.8.
 import type { DotRow, Game, MoveRow, ParkedRow } from '../src/types.js';
 
 const CAT: Game = {
@@ -61,7 +61,7 @@ export const cat = (): Game => structuredClone(CAT);
 export const space = (): Game => structuredClone(SPACE);
 export const maze = (): Game => structuredClone(MAZE);
 
-/** The 12 sample sentences of hackathon/specs/guest.md section 2.1. */
+/** The 12 sample sentences of the guest spec section 2.1. */
 export const SAMPLE_SENTENCES = [
   'make the sky pink', 'make the cat jump higher', 'add three coins', 'make the ground green',
   'make the cat purple', 'make the cat faster', 'add a dog that walks', 'make the cat bigger',

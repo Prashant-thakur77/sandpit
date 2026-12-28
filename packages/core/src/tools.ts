@@ -1,5 +1,5 @@
 // The builder's three tools, as plain rules: which paths and commands are allowed.
-// Source: hackathon/specs/contracts.md section 6 and addendum 12, hackathon/specs/builder.md section 4.5.
+// Source: the contracts spec section 6 and addendum 12, the builder spec section 4.5.
 // The pit enforces these; the prompt does not.
 
 export type RunKind =

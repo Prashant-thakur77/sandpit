@@ -1,7 +1,7 @@
 // The sentence sorter: which of ten things a sentence is. Rules decide; a model helps only when
 // the rules are unsure, and its answer can never by itself cause a restore, a forward move,
 // a standing order or a request to the grown-up. When unsure the result is a review, never a guess.
-// Source: hackathon/specs/sorter.md. Patterns are data in data/sorter-rules.json and data/orders.json.
+// Source: the sorter spec. Patterns are data in data/sorter-rules.json and data/orders.json.
 import { line, reviewLabel } from './childwords.js';
 import { SORTER_EXAMPLES, SORTER_RULES } from './data.js';
 import { COLOR_NAMES, SHAPES } from './game.js';
@@ -146,7 +146,7 @@ function find(text: string, ctx: SortCtx): Found {
     hit(row.category, row);
   }
   if (!matched.has('change') && rulePath(text, ctx.game) !== null) {
-    hit('change', { id: 'C6', category: 'change', pattern: '', flags: 'u', source: 'hackathon/specs/sorter.md section 4.3, row C6' });
+    hit('change', { id: 'C6', category: 'change', pattern: '', flags: 'u', source: 'the sorter spec section 4.3, row C6' });
   }
 
   const orders = matchOrder(n, ctx.lastFiredOrder !== undefined ? { lastFiredOrder: ctx.lastFiredOrder } : {});

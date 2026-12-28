@@ -1,5 +1,5 @@
 // "What changed", written from a JSON patch by a template, for when no model is there to write it.
-// Source: hackathon/specs/memory.md section 4 and hackathon/specs/builder.md section 4.2.
+// Source: the memory spec section 4 and the builder spec section 4.2.
 import { line } from './childwords.js';
 import type { Game, JsonPatch, JsonPatchOp, Thing } from './types.js';
 

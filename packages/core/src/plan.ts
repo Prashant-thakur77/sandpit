@@ -1,5 +1,5 @@
 // How a move along the line is done: restore here, switch to the other machine, or bring files back.
-// Pure decisions for the Line's moves. Source: hackathon/specs/line.md sections 2.4 to 2.6 and 4.2.
+// Pure decisions for the Line's moves. Source: the line spec sections 2.4 to 2.6 and 4.2.
 
 export type ForwardMode = 'ahead' | 'restore';
 

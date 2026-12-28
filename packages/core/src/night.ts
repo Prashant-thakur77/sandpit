@@ -1,6 +1,6 @@
 // Night shift: whether a run may start, which parked ideas it tries, its budget, how a kept idea
 // comes across, which old dots go to the folder, and the words of the dated log.
-// Source: hackathon/specs/night-shift.md sections 2.2, 2.5 and 4. Plain code; no model here.
+// Source: the night-shift spec sections 2.2, 2.5 and 4. Plain code; no model here.
 import type { Budget } from './types.js';
 
 export type NightSkip = 'already-ran' | 'order' | 'no-consent' | 'child-up' | 'offers-waiting' | 'spare-busy' | 'no-spare' | 'nothing-parked';

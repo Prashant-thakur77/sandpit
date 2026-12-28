@@ -1,5 +1,5 @@
 // What the Line does when it starts: bring its database level with the machines that exist.
-// Source: hackathon/specs/line.md section 6 (13) and hackathon/specs/guest.md section 6 (13).
+// Source: the line spec section 6 (13) and the guest spec section 6 (13).
 
 export interface PendingChange { scope: string; sprite: string; gameId: number; dotId: number; sentence: string; at: string }
 

@@ -1,6 +1,6 @@
 // The weekly card, the sweater card and the parent's note. Pure string builders; every value is
 // escaped and no number is made up: the caller counts, this file writes.
-// Source: hackathon/specs/family-folder.md section 2.4 and night-shift.md section 2.5.
+// Source: the family-folder spec section 2.4 and night-shift.md section 2.5.
 
 export function escapeHtml(text: string): string {
   return text.replace(/&/gu, '&amp;').replace(/</gu, '&lt;').replace(/>/gu, '&gt;').replace(/"/gu, '&quot;').replace(/'/gu, '&#39;');

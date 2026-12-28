@@ -1,4 +1,4 @@
-// Shared connector shapes, copied from hackathon/specs/contracts.md section 5 (with the
+// Shared connector shapes, copied from the contracts spec section 5 (with the
 // section 11 addendum: listen may return null when no hearing connector is set).
 
 export interface CallRecord {

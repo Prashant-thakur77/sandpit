@@ -1,5 +1,5 @@
 // One sentence, start to finish: filter, sort, budget, save, change, play-test, save, dot.
-// The order of work is hackathon/specs/contracts.md section 8; every decision is made by packages/core.
+// The order of work is the contracts spec section 8; every decision is made by packages/core.
 import {
   FILTER_HEARD_TEXT, MAX_OPS_MODEL, acceptWord, actText, activeOrder, afterModel, budgetFor, causeOfSchemaErrors, causeOfVerdict, checkFilter, checkPatch,
   consentAllows, cost, createMeter, deletePreCheckpoint, dotCheckpoint, dotColor, errorText, filterOk, guestMay, guestSentence, isBig, isLooksChange,

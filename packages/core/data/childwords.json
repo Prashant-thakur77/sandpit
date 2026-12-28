@@ -1,5 +1,5 @@
 {
-  "source": "hackathon/specs/builder.md 4.5 and 4.6, sorter.md 7, line.md 4.4 and 7, memory.md 7, notebook.md 7, hearing.md 7, guest.md 7, grown-ups.md 7",
+  "source": "the builder spec 4.5 and 4.6, sorter.md 7, line.md 4.4 and 7, memory.md 7, notebook.md 7, hearing.md 7, guest.md 7, grown-ups.md 7",
   "steps": {
     "pre-checkpoint": "I am saving your game before I start.",
     "rule-matched": "I know that one.",

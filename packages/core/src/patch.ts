@@ -1,5 +1,5 @@
 // JSON Patch for game settings: apply, and the check every patch passes before it leaves the Line.
-// Source: hackathon/specs/builder.md section 4.3.
+// Source: the builder spec section 4.3.
 // Ranges are enforced by the `validate` function handed in (the kit's validateGame); this file
 // does not import the kit, so the dependency order stays core then kit.
 import { BUDGET_DATA } from './data.js';

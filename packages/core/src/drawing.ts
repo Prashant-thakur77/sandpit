@@ -1,5 +1,5 @@
 // Drawings from the family folder: what counts as a picture, its stored name, and the patch that uses it.
-// Source: hackathon/specs/family-folder.md sections 2.3 and 4. No image library: headers are read by hand.
+// Source: the family-folder spec sections 2.3 and 4. No image library: headers are read by hand.
 import type { Game, JsonPatch } from './types.js';
 
 export const DRAWING_MAX_BYTES = 2097152;

@@ -1,5 +1,5 @@
 // The Notebook: what may be crossed out, when a crossed line is gone for good, and the sample for guests.
-// Source: hackathon/specs/notebook.md sections 3, 4.3 and 4.7.
+// Source: the notebook spec sections 3, 4.3 and 4.7.
 import { ORDERS } from './orders.js';
 import type { ParkedStatus } from './types.js';
 

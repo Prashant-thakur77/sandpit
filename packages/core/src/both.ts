@@ -1,5 +1,5 @@
 // Both ways: which mode a pair runs in, whether two projects differ, which way may be kept.
-// Source: hackathon/specs/both-ways.md sections 2.2, 4.1 and 4.3. The child picks; code never does.
+// Source: the both-ways spec sections 2.2, 4.1 and 4.3. The child picks; code never does.
 import { canonicalJson } from './notebookhash.js';
 import { turnTaking } from './plan.js';
 

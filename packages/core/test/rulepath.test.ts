@@ -11,7 +11,7 @@ const rem = (path: string) => ({ op: 'remove', path });
 const move = { dx: 1, dy: 0, range: 120, speed: 60 };
 const coin = (id: string, x: number) => add('/things/-', { id, kind: 'coin', shape: 'coin', color: 'gold', x, y: 374, w: 24, h: 24, points: 1 });
 
-// Every example sentence of hackathon/specs/builder.md table 4.2, with the patch the spec lists.
+// Every example sentence of the builder spec table 4.2, with the patch the spec lists.
 const TABLE: [id: string, sentence: string, patch: unknown[]][] = [
   ['R01', 'make the cat jump higher', [rep('/hero/jump', 650)]],
   ['R02', 'make the cat jump lower', [rep('/hero/jump', 390)]],

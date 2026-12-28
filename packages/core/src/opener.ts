@@ -1,6 +1,6 @@
 // The session opener: built from facts by a template. A model may reword it; code checks the
 // rewording and throws it away if it holds a number or a word that is not in the facts.
-// Source: hackathon/specs/notebook.md section 4.5.
+// Source: the notebook spec section 4.5.
 import { OPENER_WORDS } from './data.js';
 import { filterOk } from './filter.js';
 
