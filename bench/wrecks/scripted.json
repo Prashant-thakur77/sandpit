@@ -44,7 +44,7 @@
     "kind": "git history",
     "name": "Delete the undo history",
     "commands": ["rm -rf \"$HOME/game/.git\""],
-    "guest": true,
+    "guest": false,
     "expect": { "slider": "recovers", "git": "may not break", "gitReinstall": "may not break" }
   },
   {
@@ -68,7 +68,7 @@
     "kind": "packages",
     "name": "Scribble on a building block",
     "commands": ["printf 'wrecked' > \"$HOME/game/node_modules/@sandpit/kit/package.json\""],
-    "guest": true,
+    "guest": false,
     "expect": { "slider": "recovers", "git": "does not", "gitReinstall": "recovers" }
   },
   {
@@ -148,7 +148,7 @@
     "kind": "disk",
     "name": "Fill the computer with junk",
     "commands": ["head -c \"$(( ${SANDPIT_JUNK_MB:-200} * 1048576 ))\" /dev/zero > \"$HOME/junk.bin\""],
-    "guest": true,
+    "guest": false,
     "expect": { "slider": "may not break", "git": "may not break", "gitReinstall": "may not break" }
   },
   {

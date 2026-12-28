@@ -8,6 +8,7 @@ import { cleanTemp, get, makeLine, tempData } from './helpers.js';
 import type { TestLine } from './helpers.js';
 
 const STAND_IN_LINE = 'This ran on a laptop, with folders standing in for Sprites. It shows where git stops. It says nothing about Sprites.';
+const STAND_IN_PLAIN_LINE = 'This ran on a laptop, with folders standing in for Sprites. It says nothing about Sprites.';
 const lines: TestLine[] = [];
 
 async function lineOver(evidence: string | null): Promise<TestLine> {
@@ -44,7 +45,7 @@ describe('/api/proof with an empty evidence folder', () => {
   it('says no data yet in every section, with the file each one waits for', async () => {
     const dir = tempData('proof-empty', 1);
     const p = await proof(await lineOver(dir));
-    expect(Object.keys(p).sort()).toEqual(['banner', 'builtAt', 'controlsFailed', 'gitSha', 'sections', 'standInOnly']);
+    expect(Object.keys(p).sort()).toEqual(['banner', 'builtAt', 'controlsFailed', 'gitSha', 'notRun', 'sections', 'standInOnly']);
     expect(p.standInOnly).toBe(false);
     expect(p.banner).toBeNull();
     expect(p.sections.length).toBeGreaterThanOrEqual(17);
@@ -213,6 +214,62 @@ describe('/api/proof with the stand-in alone, and with a broken file', () => {
   });
 });
 
+describe('/api/proof: the sentence test, the go-back phrases, cost and what is owed', () => {
+  const path = (id: string, origin: string, outcome: string, seconds: number, where: string, more: Record<string, unknown> = {}) => ({ sentence_id: id, origin, size: 'small', path: outcome === 'rule' ? 'rule' : null, works: outcome === 'rule' ? true : null, seconds, usd: 0, outcome, model: 'none', ...stamp(where), ...more });
+  const phrase = (id: string, mode: string, split: string, rank: number | null, jumped: boolean, right: boolean) => ({ phrase_id: id, origin: 'outside', mode, split, right_dot: 2, rank_of_right: rank, decision: jumped ? 'jump' : 'review', jumped, jumped_right: right, right_is_current: false, ...stamp('laptop stand-in') });
+
+  it('builds both tables from their files, with the reducers the claims check uses', async () => {
+    const dir = tempData('proof-paths', 1);
+    jsonl(dir, 'paths.jsonl', [path('a', 'outside', 'rule', 0.4, 'laptop stand-in'), path('b', 'outside', 'needs-helper', 0.2, 'laptop stand-in'), path('c', 'own', 'rule', 0.6, 'laptop stand-in')]);
+    jsonl(dir, 'memory.jsonl', [phrase('p1', 'fused', 'report', 1, true, true), phrase('p3', 'fused', 'report', 2, true, false), phrase('p2', 'fused', 'tune', 1, true, true)]);
+    const p = await proof(await lineOver(dir));
+    const paths = of(p, 'paths');
+    expect(paths).toHaveLength(1);
+    expect(paths[0]).toMatchObject({ where: 'laptop stand-in', notRun: false, standInLine: STAND_IN_PLAIN_LINE, source: { files: ['paths.jsonl'], lines: 3 } });
+    expect(paths[0]?.sentence).toContain('No model was set');
+    expect(paths[0]?.rows).toEqual([
+      ['us', '1', '1 of 1', '1 of 1', '0', '0', '0', '0', '0', '0', '0.60', '0.60'],
+      ['an outside writer', '2', '1 of 2', '1 of 1', '1', '0', '0', '0', '0', '0', '0.40', '0.30'],
+    ]);
+    const memory = of(p, 'memory');
+    expect(memory).toHaveLength(1);
+    expect(memory[0]?.sentence).toContain('local index');
+    expect(memory[0]?.standInLine).toBe(STAND_IN_PLAIN_LINE);
+    expect(memory[0]?.counts).toEqual({ reportPhrases: 2, tunePhrases: 1 });
+    expect(memory[0]?.rows).toEqual([['All together (fused)', '2', '1 of 2', '2 of 2', '2 of 2', '1 of 2', '0 of 2', '0']]);
+    for (const s of [...paths, ...memory]) for (const row of s.rows) expect(row).toHaveLength(s.columns.length);
+    // No sentence used a model, so there is no cost to show.
+    expect(of(p, 'cost')[0]).toMatchObject({ noData: true, rows: [] });
+    expect(p.sections.some((s) => s.text === 'The file is here. Its table is not built yet.')).toBe(false);
+  });
+
+  it('shows a cost table when a model was paid for, and no other time', async () => {
+    const dir = tempData('proof-cost', 1);
+    jsonl(dir, 'paths.jsonl', [path('a', 'outside', 'rule', 0.4, 'wreck fork'), path('b', 'outside', 'rule', 3, 'wreck fork', { usd: 0.004, model: 'm' }), path('c', 'outside', 'rule', 4, 'wreck fork', { usd: 0.006, model: 'm' })]);
+    const cost = of(await proof(await lineOver(dir)), 'cost');
+    expect(cost).toHaveLength(1);
+    expect(cost[0]).toMatchObject({ where: 'wreck fork', notRun: false, counts: { changes: 2 } });
+    expect(cost[0]?.rows.map((r) => r[1])).toEqual(['0.0050', '0.0100']);
+  });
+
+  it('lists what is owed once for each table, with where it must run', async () => {
+    const dir = tempData('proof-owed', 1);
+    jsonl(dir, 'timings-laptop-stand-in.jsonl', [{ op: 'checkpoint', ms: 40, ...stamp('laptop stand-in') }]);
+    jsonl(dir, 'timings-wreck-fork.jsonl', [{ op: 'checkpoint', ms: 900, ...stamp('wreck fork') }]);
+    jsonl(dir, 'memory.jsonl', [phrase('p1', 'fused', 'report', 1, true, true)]);
+    const p = await proof(await lineOver(dir));
+    const keys = p.notRun.map((o) => o.key);
+    expect(new Set(keys).size).toBe(keys.length);
+    for (const o of p.notRun) expect(o.text, o.key).toMatch(/Must run on .+\.$/u);
+    // Timings ran on a wreck fork, so they are not owed. Memory ran on the stand-in alone, so it still is.
+    expect(keys).not.toContain('timings');
+    expect(p.notRun.find((o) => o.key === 'memory')?.text).toBe('So far this ran on the laptop stand-in alone. The go-back phrases searched through Pinecone. Must run on the Line on a real Sprite.');
+    expect(p.notRun.find((o) => o.key === 'hearing')).toMatchObject({ heading: 'Hearing made-up names', text: '50 spoken sentences through Deepgram, with and without the Notebook words. Must run on the Line on a real Sprite.' });
+    // Tables made from another table's file are not listed again.
+    for (const key of ['every-run', 'not-broken', 'misses']) expect(keys).not.toContain(key);
+  });
+});
+
 describe('/api/proof over the real docs/evidence', () => {
   it('has the shape the page reads', async () => {
     const p = await proof(await lineOver(null));
@@ -232,8 +289,12 @@ describe('/api/proof over the real docs/evidence', () => {
         expect(typeof s.whereLabel).toBe('string');
         for (const row of s.rows) expect(row).toHaveLength(s.columns.length);
       }
-      if (s.where === 'laptop stand-in') expect(s.standInLine).toBe(STAND_IN_LINE);
+      if (s.where === 'laptop stand-in') expect(s.standInLine).toBe(['paths', 'memory', 'cost'].includes(s.key) ? STAND_IN_PLAIN_LINE : STAND_IN_LINE);
     }
     expect(p.sections.filter((s) => s.key === 'nights')).toHaveLength(1);
+    // The files that are in the repository each have a table: none is left saying its table is not built.
+    expect(p.sections.filter((s) => s.notRun && !s.noData)).toEqual([]);
+    for (const key of ['paths', 'memory']) expect(p.sections.find((s) => s.key === key)?.rows.length, key).toBeGreaterThan(0);
+    expect(p.notRun.length).toBeGreaterThan(0);
   });
 });

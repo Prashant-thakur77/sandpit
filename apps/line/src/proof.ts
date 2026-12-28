@@ -11,19 +11,23 @@ import { naturalBreakage } from '@sandpit/core';
 import type { NaturalDot, NaturalMove } from '@sandpit/core';
 import { parseJsonLines } from '../../../bench/src/evidence.js';
 import {
-  CONTROL_COLUMNS, EVERY_RUN_COLUMNS, NOT_BROKEN_COLUMNS, TIMING_COLUMNS, WRECK_COLUMNS,
-  armRunCounts, controlRows, everyRunRows, notBrokenRows, outsideWreckRows, scriptedWreckRows, summarizeWrecks, timingCells, timingRows, wreckCells,
+  CONTROL_COLUMNS, EVERY_RUN_COLUMNS, MEMORY_COLUMNS, NOT_BROKEN_COLUMNS, PATH_COLUMNS, TIMING_COLUMNS, WRECK_COLUMNS,
+  armRunCounts, controlRows, everyRunRows, median, memoryCells, memoryRows, notBrokenRows, outsideWreckRows, pathCells, pathRows, scriptedWreckRows, summarizeWrecks, timingCells, timingRows, wreckCells,
 } from '../../../bench/src/tables.js';
-import type { Arm, ControlRun, Origin, TimingRun, WreckRun } from '../../../bench/src/types.js';
+import type { Arm, ControlRun, MemoryRun, Origin, PathRun, TimingRun, WreckRun } from '../../../bench/src/types.js';
 import type { World } from './world.js';
 
 export const NO_DATA = 'No data yet';
 export const LIVE_TAG = 'live, not yet in the repository';
 export const STAND_IN = 'laptop stand-in';
 export const STAND_IN_LINE = 'This ran on a laptop, with folders standing in for Sprites. It shows where git stops. It says nothing about Sprites.';
+/** For a table that is not about git: the sentence test, the go-back phrases, cost. */
+export const STAND_IN_PLAIN_LINE = 'This ran on a laptop, with folders standing in for Sprites. It says nothing about Sprites.';
 export const STAND_IN_BANNER = 'Everything on this page so far ran on a laptop stand-in.';
 export const UNREADABLE = 'The results file could not be read';
 export const NOT_REDUCED = 'The file is here. Its table is not built yet.';
+export const LOCAL_INDEX_LINE = 'On the laptop stand-in the search is a local index. This says nothing about Pinecone.';
+export const NO_MODEL_LINE = 'No model was set for these sentences, so "needs the helper" counts what would go to a model.';
 
 /** Real Sprites come before the stand-in. */
 const PLACES: readonly string[] = ['child sprite', 'wreck fork', 'guest fork', STAND_IN];
@@ -69,6 +73,58 @@ export interface Proof {
   /** Checks that should have come out empty and did not. Shown above everything else. */
   controlsFailed: string[];
   sections: ProofSection[];
+  /** What is still owed, one line for each table: what it is and where it must run. The page lists these under one heading. */
+  notRun: OwedLine[];
+}
+
+export interface OwedLine { key: string; heading: string; text: string }
+
+export const STAND_IN_SO_FAR = 'So far this ran on the laptop stand-in alone.';
+
+/**
+ * What each table still needs and where it must run. A table made from another table's file has no entry.
+ * A table that is counted from the Line's own database (`fromLine`) is owed until it has data, and is not asked for again on a Sprite.
+ */
+export const OWED: Record<string, { what: string; where: string; fromLine?: true }> = {
+  'wrecks-outside': { what: 'Wrecks written by a second model, and wrecks picked by visitors.', where: 'a wreck fork and guest forks' },
+  'wrecks-ours': { what: 'Our own wreck list, with a real checkpoint and a real restore.', where: 'a wreck fork' },
+  natural: { what: 'Breaks from ordinary use, counted from a Line that has been used.', where: "the child's Sprite", fromLine: true },
+  controls: { what: 'The same checks, run again.', where: 'a wreck fork' },
+  timings: { what: 'Checkpoint, restore and fork times.', where: 'a wreck fork' },
+  paths: { what: 'The sentence test with the model connected, timed.', where: 'a wreck fork' },
+  titles: { what: 'Games built from 100 public project titles.', where: 'a wreck fork, with the model connected' },
+  memory: { what: 'The go-back phrases searched through Pinecone.', where: 'the Line on a real Sprite' },
+  hearing: { what: '50 spoken sentences through Deepgram, with and without the Notebook words.', where: 'the Line on a real Sprite' },
+  folder: { what: 'Working versions on the line against the versions Box lists.', where: 'the Line on a real Sprite' },
+  limits: { what: "Questions the platform's pages do not answer.", where: 'a real Sprite' },
+  grants: { what: 'Calls each Sprite may make, and calls that must be refused.', where: 'the Line and the pit on real Sprites' },
+  notebook: { what: 'The Notebook compared before and after the pit is restored.', where: "the Line and the child's Sprite" },
+  visits: { what: 'Counts of guest visits.', where: 'the Line on a real Sprite, with guest forks', fromLine: true },
+  cost: { what: 'Model cost for each change, and the Sprites bill.', where: 'real Sprites, with the model connected' },
+  nights: { what: 'Night shift and tidy-up jobs, run by the automations.', where: 'the Line on a real Sprite', fromLine: true },
+};
+
+/** Tables made from the wreck, check and timing files. What they are owed is said once, by those tables. */
+const DERIVED: readonly string[] = ['every-run', 'not-broken', 'misses'];
+
+/** The lines of "Not run yet": a table with no data at all, and a table whose data is from the laptop stand-in alone. */
+export function owedLines(sections: readonly ProofSection[]): OwedLine[] {
+  const out: OwedLine[] = [];
+  const keys = [...new Set(sections.map((s) => s.key))];
+  for (const key of keys) {
+    const mine = sections.filter((s) => s.key === key);
+    const ran = mine.filter((s) => !s.notRun && !s.error && s.where !== null);
+    if (mine.some((s) => s.error) && ran.length === 0) continue;
+    const owed = OWED[key];
+    const heading = mine[0]!.heading;
+    if (ran.length === 0) {
+      if (owed) out.push({ key, heading, text: `${owed.what} Must run on ${owed.where}.` });
+      else if (!DERIVED.includes(key) && mine.some((s) => s.noData)) out.push({ key, heading, text: mine[0]!.waitsFor ? `Waiting for ${mine[0]!.waitsFor}.` : 'No data yet.' });
+    } else if (owed && !owed.fromLine && ran.every((s) => s.where === STAND_IN)) {
+      out.push({ key, heading, text: `${STAND_IN_SO_FAR} ${owed.what} Must run on ${owed.where}.` });
+    }
+  }
+  return out;
 }
 
 interface Table { key: string; heading: string; sentence: string; columns: readonly string[] }
@@ -82,16 +138,16 @@ const T = {
   natural: { key: 'natural', heading: 'Breaks that happened in ordinary use', sentence: 'Changes the builder made on this Line, how many left the game broken, and how each one came back. Counted from the Line database.', columns: ['Builder changes', 'Broke the game', 'Gone back by standing order', 'Gone back by hand', 'Mended by a later change', 'Not recovered', 'Git reset would have mended'] },
   controls: { key: 'controls', heading: 'Checks that should come out empty', sentence: 'If any of these fail, the tables above can not be trusted.', columns: CONTROL_COLUMNS },
   timings: { key: 'timings', heading: 'How long saving and going back take', sentence: 'Timed by us. Each row says how many times.', columns: TIMING_COLUMNS },
-  paths: { key: 'paths', heading: 'How long a change takes', sentence: 'From the sentence to a game that plays, by the path the change took.', columns: ['Path', 'Sentences', 'Share', 'Worked', 'Middle (s)', 'Slowest (s)', 'Middle cost (USD)'] },
+  paths: { key: 'paths', heading: 'How long a change takes', sentence: 'Each sentence was said once to the change loop, on its own fresh copy of the clean game. The rule path is what plain code handled by itself. Times run from the sentence going in to the last step.', columns: PATH_COLUMNS },
   titles: { key: 'titles', heading: 'Building from titles we did not choose', sentence: '100 public project titles picked by a rule fixed beforehand. Playable means the play-test passed and the game is not the unchanged template. It does not mean the game matches the title.', columns: ['How it was built', 'Titles', 'Playable', 'Share'] },
-  memory: { key: 'memory', heading: 'Going back by memory', sentence: 'Go-back phrases written by people or a model that never saw our sentences. Half the phrases set the thresholds; this table is the other half.', columns: ['Search', 'Phrases', 'Right version ranked 1st', 'Right version among the three shown', 'Went straight there', 'Went straight to the wrong one'] },
+  memory: { key: 'memory', heading: 'Going back by memory', sentence: 'Go-back phrases written by people or a model that never saw our sentences. Half the phrases set the thresholds; this table is the other half.', columns: MEMORY_COLUMNS },
   hearing: { key: 'hearing', heading: 'Hearing made-up names', sentence: '50 sentences read aloud by one person, each sent twice. The sound was not kept.', columns: ['Notebook words sent', 'Sentences', 'Heard exactly right', 'Made-up names', 'Names heard right'] },
   folder: { key: 'folder', heading: 'The family folder', sentence: 'Working versions on the line against versions listed by the folder, and how long filing took.', columns: CONTROL_COLUMNS },
   limits: { key: 'limits', heading: 'Limits we measured', sentence: "Questions the platform's pages do not answer, asked of a real Sprite.", columns: ['Question', 'Answer', 'File'] },
   grants: { key: 'grants', heading: 'What each Sprite may do', sentence: 'Calls that worked and calls that were refused.', columns: ['Sprite', 'May reach', 'May not reach (tested)', 'Result'] },
   notebook: { key: 'notebook', heading: 'The Notebook stays', sentence: 'A demonstration, not a result: it follows from what a restore is.', columns: CONTROL_COLUMNS },
   visits: { key: 'visits', heading: 'Guest visits', sentence: 'How many visitors got a live computer and how many saw the recording.', columns: ['Live visits', 'Recordings shown'] },
-  cost: { key: 'cost', heading: 'Cost', sentence: "Model cost comes from each change's own record. The Sprites bill is copied by hand from the Fly dashboard on the date shown.", columns: ['What', 'Amount (USD)', 'Per', 'Date', 'Plan'] },
+  cost: { key: 'cost', heading: 'Cost', sentence: "Model cost comes from each change's own record. No Sprites bill is shown here.", columns: ['What', 'Amount (USD)', 'Per', 'Date', 'Plan'] },
   misses: { key: 'misses', heading: 'What went wrong', sentence: 'Every miss above.', columns: ['Where', 'What happened'] },
 } satisfies Record<string, Table>;
 
@@ -354,9 +410,29 @@ export async function buildProof(world: World): Promise<Proof> {
       columns: table.columns.map(plain), rows: [], source: { files: found, lines: 0 }, live: false, notRun: true, text: NOT_REDUCED,
     });
   };
-  waiting(T.paths, ['paths.jsonl']);
+  /** A table reduced from one kind of file, once for each place. */
+  const reduced = <L extends { where?: unknown }>(table: Table, files: readonly Loaded<L>[], waitsFor: string, make: (g: Group<L>) => ProofSection | null): void => {
+    if (broken(files).length > 0) { sections.push(unreadable(table, broken(files))); return; }
+    const made = groups(files).map(make).filter((made): made is ProofSection => made !== null);
+    if (made.length === 0) sections.push(noData(table, waitsFor));
+    else sections.push(...made);
+  };
+  const plainLine = (g: { where: string }): Partial<ProofSection> => (g.where === STAND_IN ? { standInLine: STAND_IN_PLAIN_LINE } : {});
+  // The sentence test and the go-back phrases, with the reducers `pnpm claims` uses.
+  const pathFiles = await load<PathRun & { where?: string }>(/^paths\.jsonl$/u);
+  const memoryFiles = await load<MemoryRun & { where?: string }>(/^memory\.jsonl$/u);
+  reduced(T.paths, pathFiles, 'paths.jsonl', (g) => section(T.paths, g, pathCells(pathRows(g.lines)), {
+    counts: { sentences: g.lines.length }, ...plainLine(g),
+    ...(g.lines.every((l) => l.model === 'none') ? { sentence: `${T.paths.sentence} ${NO_MODEL_LINE}` } : {}),
+  }));
   waiting(T.titles, ['scratch-titles.jsonl']);
-  waiting(T.memory, ['memory.jsonl']);
+  reduced(T.memory, memoryFiles, 'memory.jsonl', (g) => {
+    const made = memoryRows(g.lines);
+    return section(T.memory, g, memoryCells(made.rows), {
+      counts: { reportPhrases: made.reportPhrases, tunePhrases: made.tunePhrases }, ...plainLine(g),
+      ...(g.where === STAND_IN ? { sentence: `${T.memory.sentence} ${LOCAL_INDEX_LINE}` } : {}),
+    });
+  });
   waiting(T.hearing, ['hearing.jsonl']);
   controlTable(T.folder, 'folder-count', 'controls.jsonl (the check folder-count)');
   waiting(T.limits, ['probe-*.json'], /^probe-.+\.json$/u);
@@ -371,7 +447,17 @@ export async function buildProof(world: World): Promise<Proof> {
     const place = world.where === STAND_IN ? STAND_IN : 'guest fork';
     sections.push(section(T.visits, { where: place, live: true, files: ['line.db'], lines: [liveVisits, recordings].filter((v) => v !== null) }, [[String(Number(liveVisits ?? 0)), String(Number(recordings ?? 0))]]));
   }
-  waiting(T.cost, ['paths.jsonl', 'spend.json']);
+  // Cost: sentences that a model was paid for. A run with no model has no cost to show, so it is no data.
+  reduced(T.cost, pathFiles, 'paths.jsonl (sentences that used a model)', (g) => {
+    const paid = g.lines.filter((l) => typeof l.usd === 'number' && l.usd > 0);
+    if (paid.length === 0) return null;
+    const days = [...new Set(paid.map((l) => String((l as { ran_at?: unknown }).ran_at ?? '').slice(0, 10)).filter((d) => d !== ''))].sort().join(', ');
+    const middle = median(paid.map((l) => l.usd));
+    return section(T.cost, { ...g, lines: paid }, [
+      ['Model, middle of the changes that used it', middle === null ? 'none' : middle.toFixed(4), 'change', days || 'not stated', 'not stated'],
+      ['Model, all the changes that used it', paid.reduce((n, l) => n + l.usd, 0).toFixed(4), `${paid.length} changes`, days || 'not stated', 'not stated'],
+    ], { counts: { changes: paid.length }, ...plainLine(g) });
+  });
 
   for (const make of extras) sections.push(...(await make(world)));
 
@@ -398,7 +484,7 @@ export async function buildProof(world: World): Promise<Proof> {
   const standInOnly = ran.length > 0 && ran.every((s) => s.where === STAND_IN);
   return {
     gitSha: world.env.SANDPIT_GIT_SHA || null, builtAt: world.env.SANDPIT_BUILT_AT || null,
-    standInOnly, banner: standInOnly ? STAND_IN_BANNER : null, controlsFailed, sections,
+    standInOnly, banner: standInOnly ? STAND_IN_BANNER : null, controlsFailed, sections, notRun: owedLines(sections),
   };
 }
 
