@@ -109,8 +109,8 @@ describe('run-wrecks on the local driver', () => {
   });
 
   it('evidence lines have every required field and are in the file for where it ran', async () => {
-    const file = join(evidenceDir, 'wrecks-laptop stand-in.jsonl');
-    expect(wrecksFile('laptop stand-in')).toBe('wrecks-laptop stand-in.jsonl');
+    const file = join(evidenceDir, 'wrecks-laptop-stand-in.jsonl');
+    expect(wrecksFile('laptop stand-in')).toBe('wrecks-laptop-stand-in.jsonl');
     const text = await readFile(file, 'utf8');
     expect(text.trim().split('\n')).toHaveLength(9);
     const read = await readEvidence<WreckLine>(wrecksFile('laptop stand-in'), evidenceDir);

@@ -120,10 +120,10 @@ describe('reading the evidence folder', () => {
 
   beforeAll(async () => {
     dir = await mkdtemp(join(tmpdir(), 'sandpit-report-'));
-    await writeFile(join(dir, 'wrecks-laptop stand-in.jsonl'), jsonl(standIn.wrecks));
+    await writeFile(join(dir, 'wrecks-laptop-stand-in.jsonl'), jsonl(standIn.wrecks));
     // A file set aside as void holds a run that must not be counted.
-    await writeFile(join(dir, 'wrecks-laptop stand-in.void-1.jsonl'), jsonl(wreckLines('laptop stand-in')));
-    await writeFile(join(dir, 'timings-laptop stand-in.jsonl'), jsonl(standIn.timings));
+    await writeFile(join(dir, 'wrecks-laptop-stand-in.void-1.jsonl'), jsonl(wreckLines('laptop stand-in')));
+    await writeFile(join(dir, 'timings-laptop-stand-in.jsonl'), jsonl(standIn.timings));
     await writeFile(join(dir, 'controls.jsonl'), jsonl(standIn.controls));
     await writeFile(join(dir, 'README.md'), 'not evidence lines\n');
   });

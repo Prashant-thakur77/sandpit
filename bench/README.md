@@ -10,15 +10,16 @@ those files. The rules for every measurement are in [RULES.md](RULES.md), writte
 | `RULES.md` | The rules: what a wreck is, how a run goes, the three ways of recovering, what is counted, how misses are shown, when to stop. |
 | `wrecks/scripted.json` | Our own list of wrecks. Each has an id, a kind, a plain name, its shell commands, whether the guest page offers it, and `expect`: what we expected before measuring. `expect` is an expectation, not a result. |
 | `src/types.ts` | The shapes of the evidence lines and of the functions passed in. |
-| `src/arms.ts` | The three ways of recovering: the slider (restore the checkpoint), git (`git reset --hard` plus `git clean -fd`), and git plus a reinstall script. Also the 60 second pass rule. |
+| `src/arms.ts` | The three ways of recovering: the slider (restore the checkpoint), git (`git reset --hard` plus `git clean -fd`), and git plus a reinstall script. After the git arms the pit service is restarted. Also the 60 second pass rule. |
 | `src/run-wrecks.ts` | One run: fork the clean checkpoint, check the game plays, wreck it, check whether it broke, recover, check again, write one line, destroy the fork. |
 | `src/controls.ts` | Two checks that should come out empty: the wreck that does nothing is never flagged as broken, and restoring to the current checkpoint changes no file. |
 | `src/timings.ts` | The timing run: pairs of checkpoint and restore, with the time until the game plays again. |
 | `src/tables.ts` | Pure functions from evidence lines to table rows. The proof page and the claims check use these, so each number is computed in one place. |
 | `src/evidence.ts` | Appends and reads JSON lines under `docs/evidence/`. Adds the time, where it ran, the driver and the commit to every line. |
-| `src/pit-hooks.ts` | The two things the bench needs from the pit: a clean machine to fork from and the play-test. Until the pit's own functions are passed in, these throw "pit hooks not wired". |
-| `src/cli.ts` | The command line entry for the three scripts below. |
-| `test/` | Offline tests: the tables on hand-made lines, the shape of the wreck list, and the whole harness on the local driver with a tiny stand-in game. |
+| `src/pit-hooks.ts` | The two things the bench needs from the pit. `makeGolden` makes the clean machine: it packs the kit, writes the tarball and the pit bundle into the machine at `/opt/sandpit/` (`$SANDPIT_ROOT/opt/sandpit/` on the laptop stand-in), runs `pit golden` on the machine, starts the pit service, checks the play-test passes and takes the checkpoint `golden`. `playtest` asks the machine's pit service (`POST /playtest`); a pit that is down or will not start is "not working" with the reason `pit-down`. |
+| `src/report.ts` | Prints the tables of `tables.ts` for whatever evidence files exist, each headed by where it ran. |
+| `src/cli.ts` | The command line entry for the scripts below. |
+| `test/` | Tests: the tables and the report on hand-made lines, the shape of the wreck list, the whole harness on the local driver with a tiny stand-in game, and the pit hooks against a real golden pit (one tracked-file wreck, one `node_modules` wreck, one global-tool wreck, a wrecked settings file and a locked folder). |
 
 ## How to run
 
@@ -28,18 +29,30 @@ Install once from the repository root so the workspace packages are linked:
 pnpm install
 ```
 
-The tests need no account and no network:
+The tests need no account. The pit hook tests need the pit bundle (they are skipped without
+it) and install the kit from this machine's npm cache:
 
 ```sh
+pnpm --filter @sandpit/pit build
 pnpm vitest run bench
 pnpm --filter @sandpit/bench typecheck
 ```
 
-The scripts use the driver named by `SANDPIT_DRIVER` (`local`, the default, is the laptop
-stand-in; `sprites` is real Sprites). They refuse to write while `RULES.md` differs from its
-committed copy.
+One more test runs the git plus reinstall arm against the real pit. It needs the package
+registry, so it runs only when asked:
 
 ```sh
+SANDPIT_BENCH_NET=1 pnpm vitest run bench/test/pit-hooks.test.ts
+```
+
+The scripts use the driver named by `SANDPIT_DRIVER` (`local`, the default, is the laptop
+stand-in; `sprites` is real Sprites). They refuse to write while `RULES.md` differs from its
+committed copy. Run them from the repository root, one after the other:
+
+```sh
+# Once: the pit bundle the machines run.
+pnpm --filter @sandpit/pit build
+
 # The two controls. One line each in docs/evidence/controls.jsonl.
 pnpm --filter @sandpit/bench controls
 
@@ -50,7 +63,26 @@ pnpm --filter @sandpit/bench wrecks --only packages-gone
 
 # Checkpoint and restore pairs.
 pnpm --filter @sandpit/bench timings --n 100
+
+# The tables for whatever evidence files exist. Writes nothing.
+pnpm --filter @sandpit/bench report
 ```
+
+On the laptop stand-in:
+
+- The machines are folders under `.sandpit/bench/` in this repository (ignored by git), or under
+  `SANDPIT_DATA` if it is set. One machine runs at a time: the clean machine `pit-golden` is
+  stopped once it is saved, and each run's fork is destroyed when the run ends.
+- The first command makes `pit-golden` and reuses it afterwards. It packs the kit once into
+  `.sandpit/bench/kit/` and installs it on the machine with npm; the machine's own npm cache
+  starts empty, so that first install needs the package registry. To start from a fresh clean
+  machine, remove `.sandpit/bench/`.
+- A machine is about 50 MB and every checkpoint is a full copy. The timing run keeps its 100
+  checkpoints until it ends, so it needs about 5 GB of free disk for a few minutes.
+- Checkpoints, restores and forks go through the rate limiter (25 a minute). The bench waits
+  for room before it starts a clock, so that wait is in no measurement, but it sets how long a
+  suite takes: about an hour and a half for the scripted wrecks, about ten minutes for the
+  timing run.
 
 ## What gets written
 
@@ -60,8 +92,10 @@ pnpm --filter @sandpit/bench timings --n 100
 | `timings-<where>.jsonl` | One timed step: `checkpoint`, `restore`, `restore-to-playing` or `fork`, in milliseconds. A failed step has no time and an `error`. |
 | `controls.jsonl` | One control: what was expected, what was got, pass or fail. |
 
-`<where>` is where it ran: `laptop stand-in`, `wreck fork`, `guest fork` or `child sprite`.
-Results from the laptop stand-in are never described as Sprite results.
+`<where>` is where it ran, with hyphens for spaces: `laptop-stand-in`, `wreck-fork`, `guest-fork`
+or `child-sprite`. Every line also carries the place in its `where` field. Results from the
+laptop stand-in are never described as Sprite results. What each file means is in
+[docs/evidence/README.md](../docs/evidence/README.md).
 
 ## Notes
 

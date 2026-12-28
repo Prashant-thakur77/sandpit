@@ -20,8 +20,10 @@ export function isWhere(value: unknown): value is Where {
   return typeof value === 'string' && (WHERES as readonly string[]).includes(value);
 }
 
-export const wrecksFile = (where: Where) => `wrecks-${where}.jsonl`;
-export const timingsFile = (where: Where) => `timings-${where}.jsonl`;
+/** The place as it appears in a file name: "laptop stand-in" is "laptop-stand-in". */
+export const whereSlug = (where: Where) => where.replace(/ /g, '-');
+export const wrecksFile = (where: Where) => `wrecks-${whereSlug(where)}.jsonl`;
+export const timingsFile = (where: Where) => `timings-${whereSlug(where)}.jsonl`;
 export const CONTROLS_FILE = 'controls.jsonl';
 
 /** The commit of the repository the bench ran from, or "unknown" outside a git checkout. */
