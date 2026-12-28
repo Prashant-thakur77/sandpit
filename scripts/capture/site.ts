@@ -37,7 +37,7 @@ try {
     await sleep(200);
     await page.screenshot(join(out, `replay-folder-low-${width}.png`));
 
-    // A deep link by path, as a host that reads `_redirects` serves it.
+    // A deep link by path, as the host serves it.
     await page.goto(`${site.url}/proof`);
     await page.waitFor('document.querySelector("table")', 'the proof tables');
     await sleep(300);

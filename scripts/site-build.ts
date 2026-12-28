@@ -2,7 +2,7 @@
 // In it: index.html (the page shell, marked as the static copy), app.js and app.css, the recording
 // (`replay/`, copied from site/replay), `proof.json` (the tables of "What we measured", built from
 // docs/evidence by the code the Line's proof page uses, with the reducers `pnpm claims` uses), the
-// hero picture, and `_redirects` so a deep link such as /proof loads the page shell.
+// hero picture, The host serves the page shell for a deep link such as /proof (see site/wrangler.jsonc).
 // The build stops if `pnpm claims` would fail: a document and this page then say the same numbers.
 import { execFileSync } from 'node:child_process';
 import { cpSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs';
@@ -97,7 +97,6 @@ export async function buildSite(options: { outDir?: string; replayDir?: string; 
   writeFileSync(join(outDir, 'proof.json'), `${JSON.stringify(proof)}\n`);
   cpSync(join(repoDir, 'docs', 'assets', 'hero.gif'), join(outDir, 'assets', 'hero.gif'));
   // A file host that reads this serves the page shell for /replay and /proof; hash links work without it.
-  writeFileSync(join(outDir, '_redirects'), '/* /index.html 200\n');
 
   const files = (readdirSync(outDir, { recursive: true }) as string[]).filter((name) => statSync(join(outDir, name)).isFile()).sort();
   print(`wrote ${outDir}: ${proof.sections.length} proof tables, ${readdirSync(join(outDir, 'replay')).length} recording files`);

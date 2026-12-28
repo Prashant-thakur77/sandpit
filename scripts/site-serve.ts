@@ -1,5 +1,5 @@
 // A small file server for `site/dist`, to look at the static copy on this computer the way a file host serves it:
-// files as they are, and the page shell for any other path (what `_redirects` asks a host to do).
+// files as they are, and the page shell for any other path (what the host is set to do).
 // Usage: tsx scripts/site-serve.ts [port]
 import { createServer } from 'node:http';
 import type { Server } from 'node:http';

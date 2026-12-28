@@ -11,6 +11,7 @@ Say it, play it, wreck it, slide back.
 | | |
 |---|---|
 | Live demo | Coming: runs on a Sprite |
+| Recording and results | https://sandpit.prashantthakur.dev (a recorded laptop stand-in session; nothing there is live) |
 | Laptop demo | `pnpm demo` |
 | What we measured | [docs/EVAL.md](docs/EVAL.md) |
 | How it works | [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) |

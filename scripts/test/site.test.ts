@@ -152,10 +152,9 @@ describe('the static copy', () => {
   const read = (name: string): string => readFileSync(join(dir, 'dist', name), 'utf8');
 
   it('has the page shell, the script, the styles, the recording, the tables and the picture', () => {
-    for (const name of ['index.html', 'app.js', 'app.css', 'proof.json', '_redirects', 'assets/hero.gif', 'replay/session.json']) expect(files).toContain(name);
+    for (const name of ['index.html', 'app.js', 'app.css', 'proof.json', 'assets/hero.gif', 'replay/session.json']) expect(files).toContain(name);
     expect(files.filter((f) => /^replay\/dot-\d+\.html$/u.test(f)).length).toBe(readdirSync(replayDir).filter((n) => n.endsWith('.html')).length);
     expect(read('replay/session.json')).toBe(sessionText());
-    expect(read('_redirects')).toBe('/* /index.html 200\n');
     expect(existsSync(join(dir, 'data'))).toBe(false);
   });
 
