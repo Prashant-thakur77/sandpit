@@ -1,0 +1,27 @@
+{
+  "name": "@sandpit/pit",
+  "version": "0.1.0",
+  "description": "The pit service: serves the game, applies changes, runs the builder loop and the play-test.",
+  "license": "MIT",
+  "type": "module",
+  "bin": {
+    "pit": "./dist/pit.mjs"
+  },
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.json && node build.mjs",
+    "typecheck": "tsc -p tsconfig.typecheck.json"
+  },
+  "dependencies": {
+    "@hono/node-server": "^1.13.7",
+    "@sandpit/connectors": "workspace:*",
+    "@sandpit/core": "workspace:*",
+    "@sandpit/kit": "workspace:*",
+    "hono": "^4.6.14"
+  },
+  "devDependencies": {
+    "esbuild": "^0.24.2"
+  }
+}
