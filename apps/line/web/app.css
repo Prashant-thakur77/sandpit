@@ -239,11 +239,25 @@ html[data-look="sweater"] .dot-current::before, html[data-look="sweater"] .dot-l
 .try-tabs { margin-top: 24px; }
 
 /* replay and the sweater card */
-.replay-bar { position: sticky; top: 0; z-index: 10; background: var(--ink); color: var(--bg); padding: 8px 16px; border-radius: 0 0 var(--radius) var(--radius); }
-.replay-bar .badge { border-color: var(--bg); }
-.replay-grid { display: grid; grid-template-columns: minmax(0, 2fr) minmax(240px, 1fr); gap: 24px; }
-.replay-line { display: flex; flex-wrap: wrap; padding: 12px; background: var(--panel); border-radius: var(--radius); margin: 8px 0; }
-.replay-steps .is-now { font-weight: 700; } .replay-steps .is-done { color: var(--ink-soft); }
+.replay-bar { position: fixed; top: 0; left: 0; right: 0; z-index: 60; background: var(--ink); color: var(--bg); padding: 8px 16px; display: flex; flex-wrap: wrap; justify-content: center; gap: 0 12px; text-align: center; font-size: 16px; line-height: 1.4; }
+.replay-controls { position: sticky; top: var(--replay-top, 0px); z-index: 20; background: var(--bg); padding: 8px 0; margin: 0 0 8px; }
+.replay-progress { flex: 1 1 160px; min-width: 120px; height: 12px; accent-color: var(--primary); }
+.replay-grid { display: grid; grid-template-columns: minmax(0, 2fr) minmax(260px, 1fr); gap: 24px; align-items: start; }
+.replay-main .game { margin: 0 0 8px; }
+.replay-line { display: flex; flex-wrap: wrap; padding: 12px; background: var(--panel); border-radius: var(--radius); margin: 8px 0 16px; }
+.replay-list { margin: 0; padding-left: 20px; } .replay-files { max-height: 200px; overflow: auto; font-size: 16px; }
+.replay-side h2 { margin: 0 0 8px; }
+.replay-steps { position: relative; margin: 0; padding: 0; list-style: none; max-height: 70vh; overflow: auto; border: 2px solid var(--edge); border-radius: var(--radius); }
+.replay-steps li { border-bottom: 1px solid var(--edge); } .replay-steps li:last-child { border-bottom: 0; }
+.replay-steps .linkish { display: block; width: 100%; padding: 8px 12px; font-weight: 400; text-decoration: none; color: var(--ink); font-size: 16px; }
+.replay-steps .linkish .mono { display: inline-block; min-width: 4.5em; color: var(--ink-soft); font-size: 14px; }
+.replay-steps .is-now { background: var(--sun); } .replay-steps .is-now .linkish, .replay-steps .is-now .linkish .mono { color: var(--on-sun); font-weight: 700; }
+.replay-steps .is-done .linkish { color: var(--ink-soft); }
+.site-home h1 { font-size: 56px; margin: 24px 0 8px; }
+.site-actions { margin: 16px 0 24px; gap: 12px 16px; }
+.site-hero { margin: 0 0 24px; }
+.site-hero img { display: block; width: 100%; max-width: 800px; height: auto; border: 2px solid var(--edge); border-radius: var(--radius); background: var(--panel); }
+.site-hero figcaption { margin-top: 8px; max-width: 800px; }
 .card-sheet { margin: 0; background: #fff; color: #000; padding: 16px; border-radius: var(--radius); border: 2px solid var(--edge); }
 .card-sheet svg { display: block; width: 100%; height: auto; max-height: 70vh; }
 .card-sheet figcaption { text-align: center; font-size: 20px; }

@@ -10,3 +10,4 @@ dist/
 coverage/
 .wrangler/
 .vercel/
+site/dist/

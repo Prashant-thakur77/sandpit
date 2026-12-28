@@ -1,4 +1,5 @@
-// What we measured: tables from `/api/proof`, each with where it ran. A table with no file yet says so.
+// What we measured: tables from the Line's proof route, or from `proof.json` in the static copy, each with where it ran.
+// A table with no file yet says so.
 import { get } from '../api';
 import { A } from '../copy/adult';
 import { day } from '../lineState';
@@ -23,8 +24,9 @@ function Rows({ s }: { s: Section }) {
   return s.collapsed ? <details><summary>{A.proofShowRows(s.rows.length)}</summary>{table}</details> : table;
 }
 
-export function ProofPage() {
-  const p = useLoad(() => get<Proof>('/api/proof'), []);
+/** `src` is where the tables are read from: the Line's route, or a file beside the app script. */
+export function ProofPage({ src }: { src: string }) {
+  const p = useLoad(() => get<Proof>(src), [src]);
   const sections = Array.isArray(p.data?.sections) ? p.data.sections : [];
   const anchors = new Set<string>();
   const anchor = (s: Section, i: number): string => { const base = s.id || `t${i}`; const id = anchors.has(base) ? `${base}-${i}` : base; anchors.add(id); return id; };

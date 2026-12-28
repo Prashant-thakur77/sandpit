@@ -6,26 +6,38 @@ import type { LineView } from './api';
 import { A } from './copy/adult';
 import { C } from './copy/child';
 import { countsOf } from './lineState';
+import { STATIC, staticPath } from './static';
 
-// ---- routing by pathname ----
+// ---- routing by pathname, or by the hash in the static copy ----
+let staticWas: string | null = null;
+function pathNow(): string {
+  if (!STATIC) return location.pathname;
+  staticWas = staticPath(location.hash, location.pathname, staticWas);
+  return staticWas;
+}
 export function usePath(): string {
-  const [path, setPath] = useState(() => location.pathname);
+  const [path, setPath] = useState(pathNow);
   useEffect(() => {
-    const on = (): void => setPath(location.pathname);
+    const on = (): void => setPath(pathNow());
     window.addEventListener('popstate', on);
+    window.addEventListener('hashchange', on);
     window.addEventListener('sandpit-nav', on);
-    return () => { window.removeEventListener('popstate', on); window.removeEventListener('sandpit-nav', on); };
+    return () => { window.removeEventListener('popstate', on); window.removeEventListener('hashchange', on); window.removeEventListener('sandpit-nav', on); };
   }, []);
   return path;
 }
+/** The address a link to a page carries: the path on the Line, the hash in the static copy. */
+export function hrefOf(href: string): string {
+  return STATIC && href.startsWith('/') ? `#${href}` : href;
+}
 export function go(href: string): void {
-  history.pushState(null, '', href);
+  history.pushState(null, '', hrefOf(href));
   window.dispatchEvent(new Event('sandpit-nav'));
-  if (!href.includes('#')) window.scrollTo(0, 0);
+  if (STATIC || !href.includes('#')) window.scrollTo(0, 0);
 }
 export function Link({ href, children, ...rest }: AnchorHTMLAttributes<HTMLAnchorElement> & { href: string }) {
   return (
-    <a href={href} {...rest} onClick={(e) => {
+    <a href={hrefOf(href)} {...rest} onClick={(e) => {
       rest.onClick?.(e);
       if (e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || rest.target) return;
       if (href.startsWith('#')) return;
@@ -187,7 +199,7 @@ export function Shell({ children, gameName, nameIsHeading, line, guest, badge, c
   const path = usePath();
   useEffect(() => { setMenu(false); }, [path]);
   useEffect(() => { document.title = title ? `${title} - Sandpit` : 'Sandpit'; }, [title]);
-  const links: [string, string][] = [['/', C.navHome], ['/notebook', C.navNotebook], ['/acts', C.navActs], ['/try', C.navTry], ['/proof', C.navProof], ['/grown-ups', C.navGrownUps]];
+  const links: [string, string][] = STATIC ? [['/', A.siteNavHome], ['/replay', A.replayTitle], ['/proof', C.navProof]] : [['/', C.navHome], ['/notebook', C.navNotebook], ['/acts', C.navActs], ['/try', C.navTry], ['/proof', C.navProof], ['/grown-ups', C.navGrownUps]];
   return (
     <div className={`page${child ? ' page-child' : ' page-adult'}`}>
       <a className="skip" href={child ? '#talk' : '#main'}>{child ? C.skip : 'Skip to the page'}</a>

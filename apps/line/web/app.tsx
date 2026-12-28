@@ -26,7 +26,7 @@ function Routes() {
   if (dot?.[1]) return <DotPage id={decodeURIComponent(dot[1])} />;
   if (path === '/grown-ups') return <GrownUpsPage />;
   if (watch?.[1]) return <WatchPage alias={decodeURIComponent(watch[1])} />;
-  if (path === '/proof') return <ProofPage />;
+  if (path === '/proof') return <ProofPage src="/api/proof" />;
   if (path === '/replay') return <ReplayPage />;
   if (path === '/sweater') return <SweaterPage />;
   return <Shell title="Not here"><div className="doc"><h1>There is no page here.</h1><p><Link href="/">Go to the game</Link></p></div></Shell>;

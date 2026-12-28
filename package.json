@@ -20,7 +20,9 @@
     "tidy": "SANDPIT_DRIVER=local SANDPIT_CONNECTORS=local tsx apps/line/src/cli.ts tidy",
     "setup:sprites": "tsx scripts/setup.ts",
     "polish": "tsx scripts/polish/run.ts",
-    "capture": "tsx scripts/capture/hero.ts"
+    "capture": "tsx scripts/capture/hero.ts",
+    "record": "tsx scripts/record-session.ts",
+    "site:build": "tsx scripts/site-build.ts"
   },
   "devDependencies": {
     "@types/node": "^22.10.0",

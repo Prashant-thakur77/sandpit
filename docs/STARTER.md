@@ -179,5 +179,9 @@ the spend page before you rely on a number.
 - Night shift needs consent to be in place and a free spare. With no model connected it can
   make ideas a rule covers; the rest wait for the helper.
 - Audio is held for one request and never written anywhere.
-- The replay on `/replay` is a recording made with `SANDPIT_RECORD=1`; it says where it was
-  recorded.
+- The replay on `/replay` plays the files in `site/replay/`. `pnpm record` writes them: it runs
+  one scripted guest visit on the laptop stand-in with `SANDPIT_RECORD=1` and packs the game of
+  each step. The bar on the page says where and when it was recorded.
+- `pnpm site:build` writes `site/dist/`: the home page, the recording and "What we measured" as
+  files, for a host with no Line behind it. Its tables are built from `docs/evidence/`.
+  `tsx scripts/site-serve.ts` shows that folder on this computer.
