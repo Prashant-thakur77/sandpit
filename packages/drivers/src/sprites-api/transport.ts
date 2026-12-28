@@ -5,7 +5,7 @@ export const SPRITES_API_VERSION = '2026-12-01';
 export const SPRITES_API_VERSION_HEADER = 'Sprites-Api-Version';
 
 // The provider segment of a Custom API connection in the connector gateway path:
-// <gatewayBase>/<provider>/<connection id>/<path>. The exact segment is confirmed in the first-day checks.
+// <gatewayBase>/<provider>/<connection id>/<path>. Not confirmed on a real Sprite (see gatewayTransport).
 export const CUSTOM_API_PROVIDER = 'custom_api';
 
 export interface TransportOptions {
@@ -54,6 +54,9 @@ export function directTransport(options: { token: string; baseUrl?: string; fetc
 
 // Calls the API through the connector gateway's Custom API connection. The gateway adds the
 // credentials, so no Authorization header is sent.
+// Reported closed by the platform: the gateway is said to refuse a Custom API connection that
+// targets the Sprites API itself. Kept for the day that changes; nothing selects it by default.
+// A Line on a Sprite uses capability grants (../grants/).
 export function gatewayTransport(options: { gatewayBase: string; connectionId: string; fetch?: FetchLike }): Transport {
   const doFetch: FetchLike = options.fetch ?? ((url, init) => fetch(url, init));
   if (!options.gatewayBase) throw new Error('gatewayTransport needs a gatewayBase');

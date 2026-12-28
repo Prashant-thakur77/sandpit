@@ -669,11 +669,22 @@ describe('createDriverFromEnv', () => {
     expect(await readFile(join(dataDir, 'ops.jsonl'), 'utf8')).toContain('/v1/sprites/pit-sample/checkpoint');
   });
 
-  it('builds a transport from the env for sprites, and says what is missing', () => {
-    expect(createDriverFromEnv({ SANDPIT_DRIVER: 'sprites', SANDPIT_DATA: dataDir, SANDPIT_CONN_SPRITES: 'conn_1' }).kind).toBe('sprites');
-    expect(createDriverFromEnv({ SANDPIT_DRIVER: 'sprites', SANDPIT_DATA: dataDir, SPRITES_TOKEN: 'test-token' }).kind).toBe('sprites');
-    expect(() => createDriverFromEnv({ SANDPIT_DRIVER: 'sprites', SANDPIT_DATA: dataDir })).toThrow(/SANDPIT_CONN_SPRITES/);
+  it('picks how a sprites driver controls other Sprites from the env, and says what is missing', () => {
+    const base = { SANDPIT_DRIVER: 'sprites', SANDPIT_DATA: dataDir };
+    // With no token and nothing asked for, a Line on a Sprite controls by grants and cannot exec.
+    expect(createDriverFromEnv(base)).toMatchObject({ kind: 'sprites', where: 'sprites', supportsExec: false, control: 'grants' });
+    expect(createDriverFromEnv({ ...base, SANDPIT_CONN_SPRITES: 'conn_1' }).supportsExec).toBe(false);
+    expect(createDriverFromEnv({ ...base, SANDPIT_CONTROL: 'grants', SPRITES_TOKEN: 'test-token' }).supportsExec).toBe(false);
+    // A token in the environment (a laptop) means the HTTP API, directly.
+    expect(createDriverFromEnv({ ...base, SPRITES_TOKEN: 'test-token' })).toMatchObject({ kind: 'sprites', supportsExec: true });
+    expect(createDriverFromEnv({ ...base, SANDPIT_CONTROL: 'direct', SPRITES_TOKEN: 'test-token' }).supportsExec).toBe(true);
+    expect(() => createDriverFromEnv({ ...base, SANDPIT_CONTROL: 'direct' })).toThrow(/SPRITES_TOKEN/);
+    // The gateway way is kept and is used only when asked for by name.
+    expect(createDriverFromEnv({ ...base, SANDPIT_CONTROL: 'gateway', SANDPIT_CONN_SPRITES: 'conn_1' }).supportsExec).toBe(true);
+    expect(() => createDriverFromEnv({ ...base, SANDPIT_CONTROL: 'gateway' })).toThrow(/SANDPIT_CONN_SPRITES/);
+    expect(() => createDriverFromEnv({ ...base, SANDPIT_CONTROL: 'magic' })).toThrow(/unknown SANDPIT_CONTROL/);
     expect(() => createDriverFromEnv({ SANDPIT_DRIVER: 'cloud' })).toThrow(/unknown SANDPIT_DRIVER/);
+    expect(createDriverFromEnv({ SANDPIT_DATA: dataDir }).supportsExec).toBe(true);
   });
 
   it('passes the destroy switch through', async () => {

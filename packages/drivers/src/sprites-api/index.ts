@@ -1,6 +1,6 @@
 // The real driver: the SpriteDriver interface over the Sprites HTTP API.
-// Base URL and credentials live in the injected transport, so the same code runs through the
-// connector gateway on the Line or directly with a token from a laptop.
+// Base URL and credentials live in the injected transport. It is used directly with a token from a
+// laptop (setup, bench). A Line on a Sprite does not use it: see ../grants/ for control by grants.
 
 import { appendFile, mkdir } from 'node:fs/promises';
 import { join } from 'node:path';
@@ -255,6 +255,7 @@ export function createSpritesDriver(options: SpritesDriverOptions): SpriteDriver
   return {
     kind: 'sprites',
     where: WHERE,
+    supportsExec: true,
 
     async create(name, opts) {
       assertSpriteName(name);

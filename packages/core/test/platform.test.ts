@@ -210,7 +210,7 @@ describe('platform: the Line settings file', () => {
   it('holds settings and connection ids, and nothing else', () => {
     const text = lineEnv({ ...input, connections: { anthropic: 'c1', box: "c'2; rm -rf /" } });
     expect(text.split('\n').filter(Boolean)).toEqual([
-      "export SANDPIT_DRIVER='sprites'", "export SANDPIT_CONNECTORS='gateway'", "export SANDPIT_DATA='/opt/sandpit/data'", "export SANDPIT_HOST='0.0.0.0'",
+      "export SANDPIT_DRIVER='sprites'", "export SANDPIT_CONTROL='grants'", "export SANDPIT_CONNECTORS='gateway'", "export SANDPIT_DATA='/opt/sandpit/data'", "export SANDPIT_HOST='0.0.0.0'",
       "export SANDPIT_PORT='8080'", "export SANDPIT_ALIAS='sample'", "export SANDPIT_MAX_SPRITES='8'", "export SANDPIT_TIMEZONE='America/Los_Angeles'",
       "export SANDPIT_CONN_ANTHROPIC='c1'",
     ]);
@@ -272,7 +272,32 @@ describe('platform: plan', () => {
       ['sandpit-line-pit', 'pit', ['line'], ['pit']],
       ['sandpit-line-guest', 'pit', ['line'], ['guest']],
       ['sandpit-line-wreck', 'pit', ['line'], ['wreck']],
+      ...['checkpoint', 'restore', 'start', 'stop'].flatMap((c) => ['pit', 'guest', 'wreck'].map((t) => [`sandpit-line-${c}-${t}`, `sprite.${c}`, ['line'], [t]])),
+      ['sandpit-line-fork-pit', 'sprite.fork', ['line'], ['pit']],
+      ['sandpit-line-fork-guest', 'sprite.fork', ['line'], ['guest']],
+      ['sandpit-line-destroy-guest', 'sprite.destroy', ['line'], ['guest']],
+      ['sandpit-line-destroy-wreck', 'sprite.destroy', ['line'], ['wreck']],
+      ['sandpit-line-destroy-spare', 'sprite.destroy', ['line'], ['spare']],
     ]);
+  });
+
+  it('never grants destroy on the child\'s own Sprite, checks each grant under its own service name, and makes no connector', () => {
+    const grants = all().filter((r) => r.method === 'POST' && r.path === '/v1/service-grants');
+    const destroy = grants.map((r) => r.body as { service_name: string; target: { labels_all: string[] } }).filter((g) => g.service_name === 'sprite.destroy');
+    expect(destroy.map((g) => g.target.labels_all)).toEqual([['guest'], ['wreck'], ['spare']]);
+    for (const r of grants) expect(r.check?.query).toEqual({ service_name: (r.body as { service_name: string }).service_name });
+    expect(all().some((r) => r.method !== 'GET' && r.path.startsWith('/v1/oauth'))).toBe(false);
+  });
+
+  it('tells the Line to control by grants, and gives each guest fork the guest role before its label', () => {
+    expect(lineEnv(input)).toContain("export SANDPIT_CONTROL='grants'\n");
+    const service = all().find((r) => r.path === '/v1/sprites/line/services/http' && r.method === 'PUT');
+    expect((service?.body as { process: { env: Record<string, string> } }).process.env.SANDPIT_CONTROL).toBe('grants');
+    const reqs = plan(input).find((s) => s.name === 'guests')?.requests ?? [];
+    const roles = reqs.filter((r) => r.exec === true);
+    expect(roles.map((r) => r.path)).toEqual(['guest-1', 'guest-2', 'guest-git'].map((name) => `/v1/sprites/${name}/exec`));
+    for (const r of roles) expect((r.body as { command: string }).command).toMatch(/pit\.json.* guest$/u);
+    expect(reqs.indexOf(roles[0] as SetupRequest)).toBeLessThan(reqs.findIndex((r) => r.method === 'PUT'));
   });
 
   it('writes the Line bundle where it finds its pages, then the service, and makes the Line alone public', () => {
@@ -320,7 +345,7 @@ describe('platform: plan', () => {
 
   it('verifies with reads alone, each with what it expects and words for the table', () => {
     const reqs = plan(input).find((s) => s.name === 'verify')?.requests ?? [];
-    expect(reqs).toHaveLength(20);
+    expect(reqs).toHaveLength(37);
     for (const req of reqs) {
       expect(req.method).toBe('GET');
       expect(req.expect?.path).toBe(req.path);

@@ -1,0 +1,98 @@
+{
+  "about": "Every command line the Line and the pit give to the preinstalled sprite-env tool. Nothing here has been run on a real Sprite: each form stays verified=false until probeControl or a first real call shows it works on an account. To correct a form, change it here and nowhere else.",
+  "forms": {
+    "help": {
+      "argv": ["sprite-env", "sprite", "--help"],
+      "verified": false,
+      "readOnly": true,
+      "source": "guess",
+      "note": "Shows whether the tool is there and what subcommands it has. Its output is kept in the probe report so a wrong guess below can be corrected from it."
+    },
+    "restore": {
+      "argv": ["sprite-env", "sprite", "restore", "{name}", "{checkpoint}"],
+      "verified": false,
+      "readOnly": false,
+      "source": "reported",
+      "note": "Reported form. Needs the sprite.restore grant from the caller's label to the target's label."
+    },
+    "destroy": {
+      "argv": ["sprite-env", "sprite", "destroy", "{name}"],
+      "verified": false,
+      "readOnly": false,
+      "source": "reported",
+      "note": "Reported form. Needs the sprite.destroy grant. The driver refuses any name that is not a throwaway Sprite before this is built."
+    },
+    "fork": {
+      "argv": ["sprite-env", "sprite", "fork", "{name}", "{checkpoint}", "{newName}"],
+      "verified": false,
+      "readOnly": false,
+      "source": "guess",
+      "note": "Best guess, shaped like restore. The order of the checkpoint and the new name is not known."
+    },
+    "checkpoint": {
+      "argv": ["sprite-env", "sprite", "checkpoint", "{name}", "{id}"],
+      "optional": { "comment": ["--comment", "{comment}"] },
+      "verified": false,
+      "readOnly": false,
+      "source": "guess",
+      "note": "Best guess. It is not known whether sprite.checkpoint can be called for another Sprite or how the id is given. When this fails the driver asks the pit to checkpoint itself (selfCheckpoint)."
+    },
+    "start": {
+      "argv": ["sprite-env", "sprite", "start", "{name}"],
+      "verified": false,
+      "readOnly": false,
+      "source": "guess",
+      "note": "Best guess. When this fails the driver calls the pit service, which wakes the Sprite, and waits for it to answer."
+    },
+    "stop": {
+      "argv": ["sprite-env", "sprite", "stop", "{name}"],
+      "verified": false,
+      "readOnly": false,
+      "source": "guess",
+      "note": "Best guess. When this fails the Sprite is left to sleep by itself when idle, and the failure is recorded."
+    },
+    "listCheckpoints": {
+      "argv": ["sprite-env", "sprite", "checkpoints", "{name}"],
+      "verified": false,
+      "readOnly": true,
+      "source": "guess",
+      "note": "Best guess. No capability is documented for listing. When this fails the driver asks the pit to list its own (selfListCheckpoints)."
+    },
+    "deleteCheckpoint": {
+      "argv": ["sprite-env", "sprite", "delete-checkpoint", "{name}", "{id}"],
+      "verified": false,
+      "readOnly": false,
+      "source": "guess",
+      "note": "Best guess. No capability is documented for deleting a checkpoint. A failure leaves the checkpoint in place; the platform keeps the newest 100."
+    },
+    "get": {
+      "argv": ["sprite-env", "sprite", "get", "{name}"],
+      "verified": false,
+      "readOnly": true,
+      "source": "guess",
+      "note": "Best guess. When this fails and the pit service answers, the Sprite is taken as there and running."
+    },
+    "list": {
+      "argv": ["sprite-env", "sprite", "list"],
+      "verified": false,
+      "readOnly": true,
+      "source": "guess",
+      "note": "Best guess. When this fails the Line checks the Sprites it knows by name, one at a time."
+    },
+    "selfCheckpoint": {
+      "argv": ["sprite-env", "checkpoints", "create", "--id", "{id}"],
+      "optional": { "comment": ["--comment", "{comment}"] },
+      "verified": false,
+      "readOnly": false,
+      "source": "reported",
+      "note": "Run by the pit service on its own Sprite. `sprite-env checkpoints create` is documented to work from a shell or a service and to return 409 through the HTTP exec API. The --id and --comment flags are guesses."
+    },
+    "selfListCheckpoints": {
+      "argv": ["sprite-env", "checkpoints", "list"],
+      "verified": false,
+      "readOnly": true,
+      "source": "guess",
+      "note": "Run by the pit service on its own Sprite. Best guess, shaped like `checkpoints create`."
+    }
+  }
+}

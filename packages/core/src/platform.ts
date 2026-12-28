@@ -3,6 +3,7 @@
 // scripts/setup.ts prints this plan in a dry run and sends it in a real run.
 // Source: hackathon/specs/platform.md, contracts sections 2, 4 and 13, night-shift.md section 2.1.
 import { turnTaking } from './plan.js';
+import { setRoleCommand } from './scripted.js';
 
 export const LINE_SPRITE = 'line';
 export const SANDPIT_DIR = '/opt/sandpit';
@@ -346,6 +347,8 @@ export function readConnectors(json: unknown): ConnectorReport {
 export function lineEnv(input: PlanInput): string {
   const settings: [string, string][] = [
     ['SANDPIT_DRIVER', 'sprites'],
+    // The Line controls other Sprites with capability grants and the `sprite-env` tool, and holds no token.
+    ['SANDPIT_CONTROL', 'grants'],
     ['SANDPIT_CONNECTORS', 'gateway'],
     ['SANDPIT_DATA', LINE_DATA],
     ['SANDPIT_HOST', '0.0.0.0'],
@@ -385,16 +388,44 @@ function lineService(input: PlanInput): unknown {
     process: {
       argv: ['/bin/sh', '-lc', `. ${LINE_ENV} && exec node ${LINE_MJS}`],
       cwd: LINE_APP_DIR,
-      env: { SANDPIT_BUNDLE: input.lineDigest ?? 'not-built' },
+      env: { SANDPIT_BUNDLE: input.lineDigest ?? 'not-built', SANDPIT_CONTROL: 'grants' },
     },
   };
 }
 
-export const GRANTS = [
-  { id: 'sandpit-line-pit', target: 'pit', description: 'The Line reaches the pit service on pit Sprites' },
-  { id: 'sandpit-line-guest', target: 'guest', description: 'The Line reaches the pit service on guest Sprites' },
-  { id: 'sandpit-line-wreck', target: 'wreck', description: 'The Line reaches the pit service on wreck Sprites' },
-] as const;
+/** The label a spare machine (`-b`, `-ahead`) must carry before the Line may destroy it. */
+export const SPARE_LABEL = 'spare';
+
+export interface GrantSpec { id: string; service: string; target: string; description: string }
+
+const CAPABILITY_TARGETS: readonly { capability: string; does: string; targets: readonly string[] }[] = [
+  { capability: 'sprite.checkpoint', does: 'checkpoint', targets: ['pit', 'guest', 'wreck'] },
+  { capability: 'sprite.restore', does: 'restore', targets: ['pit', 'guest', 'wreck'] },
+  { capability: 'sprite.start', does: 'start', targets: ['pit', 'guest', 'wreck'] },
+  { capability: 'sprite.stop', does: 'stop', targets: ['pit', 'guest', 'wreck'] },
+  { capability: 'sprite.fork', does: 'fork', targets: ['pit', 'guest'] },
+  // Never `pit`: the child's own Sprite cannot be destroyed from the Line. A `-b` or `-ahead` fork
+  // carries its source's labels, so it is covered only once it has the spare label (to confirm on a real Sprite).
+  { capability: 'sprite.destroy', does: 'destroy', targets: ['guest', 'wreck', SPARE_LABEL] },
+];
+
+/**
+ * Every grant, all from the label `line`: the pit service, then the capabilities the Line uses
+ * through `sprite-env`. A capability grant is a service grant whose service name is the capability.
+ */
+export const GRANTS: readonly GrantSpec[] = [
+  { id: 'sandpit-line-pit', service: 'pit', target: 'pit', description: 'The Line reaches the pit service on pit Sprites' },
+  { id: 'sandpit-line-guest', service: 'pit', target: 'guest', description: 'The Line reaches the pit service on guest Sprites' },
+  { id: 'sandpit-line-wreck', service: 'pit', target: 'wreck', description: 'The Line reaches the pit service on wreck Sprites' },
+  ...CAPABILITY_TARGETS.flatMap((c) => c.targets.map((target) => ({
+    id: `sandpit-line-${c.does}-${target}`, service: c.capability, target, description: `The Line may ${c.does} ${target} Sprites`,
+  }))),
+];
+
+/** The path of a grant's delete call. To confirm on a real Sprite. */
+export function grantDeletePath(grant: GrantSpec): string {
+  return `/v1/service-grants/${grant.service}/${grant.id}`;
+}
 
 // ---------- the plan ----------
 
@@ -455,8 +486,8 @@ export function plan(input: PlanInput): SetupStep[] {
 
   add('grants', GRANTS.map((g) => ({
     method: 'POST' as const, path: '/v1/service-grants',
-    body: { id: g.id, description: g.description, service_name: 'pit', source: { labels_all: ['line'] }, target: { labels_all: [g.target] } },
-    check: { path: '/v1/service-grants', query: { service_name: 'pit' }, skipWhen: 'has-grant' as const, want: g.id },
+    body: { id: g.id, description: g.description, service_name: g.service, source: { labels_all: ['line'] }, target: { labels_all: [g.target] } },
+    check: { path: '/v1/service-grants', query: { service_name: g.service }, skipWhen: 'has-grant' as const, want: g.id },
   })));
 
   // The Line holds the bundle when its service carries the bundle's digest; the service is put last, so a cut-short run writes again.
@@ -477,6 +508,12 @@ export function plan(input: PlanInput): SetupStep[] {
   if (names.guests.length > 0) {
     add('guests', names.guests.flatMap((guest) => [
       { method: 'POST' as const, path: sprite(names.pit, '/fork'), body: { id: GOLDEN, new_sprite_name: guest }, check: { path: sprite(guest), skipWhen: 'exists' as const } },
+      // The fork holds the child's settings file; its role is set to guest so its pit will run the scripted wrecks.
+      // The label read stands for this too: the role is set before the label, so a labelled guest has its role.
+      {
+        method: 'POST' as const, path: sprite(guest, '/exec'), exec: true, body: { command: setRoleCommand('guest'), stream: false, timeout_ms: 60_000 },
+        check: { path: sprite(guest), skipWhen: 'has-labels' as const, want: { add: ['guest', 'model'], remove: ['pit'] } },
+      },
       {
         method: 'PUT' as const, path: sprite(guest), body: { remove_labels: ['pit'], add_labels: ['guest'] },
         check: { path: sprite(guest), skipWhen: 'has-labels' as const, want: { add: ['guest', 'model'], remove: ['pit'] } },
@@ -508,7 +545,7 @@ export function plan(input: PlanInput): SetupStep[] {
     look(`${names.pit} has the golden checkpoint`, sprite(names.pit, '/checkpoints'), 'has-checkpoint', GOLDEN),
     look(`${names.pit} runs the pit service`, sprite(names.pit, '/services/pit'), 'matches', { desired_state: 'running' }),
     look(`${names.pit} denies every site that is not allowed`, sprite(names.pit, '/policy/network'), 'has-rules', rules),
-    ...GRANTS.map((g) => look(`line may call the pit service on ${g.target} Sprites`, '/v1/service-grants', 'has-grant', g.id, { service_name: 'pit' })),
+    ...GRANTS.map((g) => look(g.service === 'pit' ? `line may call the pit service on ${g.target} Sprites` : `line holds ${g.service} for ${g.target} Sprites`, '/v1/service-grants', 'has-grant', g.id, { service_name: g.service })),
     ...names.guests.map((g) => look(`${g} is a guest and not a pit`, sprite(g), 'has-labels', { add: ['guest', 'model'], remove: ['pit'] })),
     ...automationSpecs(input.timezone, input.maxSprites).map((a) => look(`automation ${a.name} is set`, sprite(names.line, `/automations/${a.name}`), 'matches', { enabled: true, when: a.body.when })),
   ]);

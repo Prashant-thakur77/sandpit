@@ -1,4 +1,4 @@
-// The shared SpriteDriver shapes. Both drivers implement SpriteDriver exactly.
+// The shared SpriteDriver shapes. Every driver implements SpriteDriver exactly.
 
 export interface SpriteInfo {
   name: string;
@@ -31,6 +31,11 @@ export interface OpReceipt {
 export interface SpriteDriver {
   readonly kind: 'local' | 'sprites';
   readonly where: 'laptop stand-in' | 'sprites';
+  /**
+   * True when `exec`, `writeFile` and `readFile` work on another Sprite. False under control by grants:
+   * the caller asks the pit service's own routes instead, and these three throw.
+   */
+  readonly supportsExec: boolean;
   create(name: string, opts: { labels: string[]; template?: 'pit' | 'line' }): Promise<SpriteInfo>;
   get(name: string): Promise<SpriteInfo | null>;
   list(prefix?: string): Promise<SpriteInfo[]>;

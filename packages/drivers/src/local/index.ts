@@ -394,6 +394,7 @@ export function createLocalDriver(options: LocalDriverOptions): LocalDriver {
   const driver: LocalDriver = {
     kind: 'local',
     where: WHERE,
+    supportsExec: true,
     rootOf,
 
     async create(name, opts) {
