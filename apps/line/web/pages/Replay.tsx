@@ -7,7 +7,7 @@ import { C } from '../copy/child';
 import { day } from '../lineState';
 import { Badge, Button, Calm, Shell } from '../ui';
 
-interface Frame { t: number; label?: string; type?: string; text?: string; event?: { type: string } & Record<string, unknown>; line?: LineView; terminal?: { mine?: string; twin?: string | null }; receipt?: Receipt; playable?: string; heard?: string }
+interface Frame { t: number; kind?: string; wreck?: string; label?: string; type?: string; text?: string; event?: { type: string } & Record<string, unknown>; line?: LineView; terminal?: { mine?: string; twin?: string | null }; receipt?: Receipt; playable?: string; heard?: string }
 interface Recording { recorded_at?: string; recordedAt?: string; where?: string; steps?: Frame[]; events?: Frame[] }
 
 function labelOf(f: Frame): string {
@@ -16,9 +16,11 @@ function labelOf(f: Frame): string {
   if (e?.type === 'heard') return `Said: ${String(e.text ?? '')}`;
   if (e?.type === 'step') return String(e.text ?? '');
   if (e?.type === 'dot') return `A new dot: ${String((e.dot as DotView | undefined)?.sentence ?? '')}`;
-  if (e?.type === 'moved' || f.receipt) return 'The line was pulled back.';
+  if (f.kind === 'wreck') return `${A.replayStep.wreck ?? ''}${f.wreck ? ` (${f.wreck})` : ''}`;
+  if (e?.type === 'moved' || f.receipt) return A.replayStep.move ?? '';
+  if (f.kind && f.kind !== 'say' && A.replayStep[f.kind]) return A.replayStep[f.kind] ?? '';
   if (f.terminal) return A.termHead;
-  return f.text ?? f.type ?? e?.type ?? 'Step';
+  return f.text ?? f.type ?? e?.type ?? f.kind ?? 'Step';
 }
 
 export function ReplayPlayer() {
@@ -63,7 +65,7 @@ export function ReplayPlayer() {
   const nowIndex = seen.length - 1;
   return (
     <div className="replay">
-      <div className="replay-bar" role="status"><Badge>{A.badgeRecording}</Badge> <b>{standIn ? A.replayBarStandIn(date) : A.replayBar(date)}</b> <span>{A.replaySub}</span></div>
+      <div className="replay-bar" role="status"><Badge>{A.badgeRecording}</Badge> <b>{standIn ? A.replayBarStandIn(date) : A.replayBar(date)}</b> <span>{standIn ? A.replaySubStandIn : A.replaySub}</span></div>
       <div className="row">
         <Button kind="primary" onClick={() => { if (at >= end) setAt(0); setPlaying((p) => !p); }}>{playing ? A.replayPause : A.replayPlay}</Button>
         <Button onClick={() => setAt((a) => Math.max(0, a - 10000))}>{A.replayBack}</Button>

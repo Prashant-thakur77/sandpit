@@ -3,6 +3,7 @@
 // Source: hackathon/specs/guest.md. Guests never reach the child's Sprite or Notebook.
 import { randomBytes } from 'node:crypto';
 import { appendFile, mkdir, readFile } from 'node:fs/promises';
+import { userInfo } from 'node:os';
 import { join } from 'node:path';
 import { aboutSeconds, budgetLeft, guestMay, line, liveState, mayTakeFork, queueHasRoom, rulePath, visitLimit } from '@sandpit/core';
 import type { Game, PlaytestVerdict, VisitorLeft } from '@sandpit/core';
@@ -49,20 +50,28 @@ export class GuestError extends Error {
 interface Ready { tipDot: number; gameId: number }
 interface TwinState { visitorId: string; head: string | null; at: string }
 
-/** The same look every time, so the listings can be read side by side. */
+/** The name this process runs under. A listing never shows it. */
+function machineUser(): string {
+  try { return userInfo().username; } catch { return ''; }
+}
+
+/**
+ * The same look every time, so the listings can be read side by side.
+ * Listings are long ones with the owner and group columns left out (`ls -lagG`): mode, size, date and name.
+ */
 export const LOOK = [
-  `echo '$ ls -la ~/game'; ls -la "$HOME/game" 2>&1 | head -12`,
+  `echo '$ ls -la ~/game'; ls -lagG "$HOME/game" 2>&1 | head -12`,
   `echo '$ ls ~/game/node_modules'; ls "$HOME/game/node_modules" 2>&1 | head -5`,
   `echo '$ sandpit --version'; sandpit --version 2>&1 | head -2`,
   `echo '$ head -c 60 ~/.config/sandpit/pit.json'; head -c 60 "$HOME/.config/sandpit/pit.json" 2>&1 | tr -c '[:print:]\\n' '?'; echo`,
-  `echo '$ ls -la ~/junk.bin'; ls -la "$HOME/junk.bin" 2>&1`,
+  `echo '$ ls -la ~/junk.bin'; ls -lagG "$HOME/junk.bin" 2>&1`,
 ].join('\n');
 
 /** The terminal pane: the game folder, the global bin folder and the settings folder. */
 export const LISTING = [
-  `echo '$ ls -la ~/game'; ls -la "$HOME/game" 2>&1 | head -14`,
-  `echo '$ ls -la $SANDPIT_ROOT/global/bin'; ls -la "$SANDPIT_ROOT/global/bin" 2>&1 | head -8`,
-  `echo '$ ls -la ~/.config/sandpit'; ls -la "$HOME/.config/sandpit" 2>&1 | head -8`,
+  `echo '$ ls -la ~/game'; ls -lagG "$HOME/game" 2>&1 | head -14`,
+  `echo '$ ls -la $SANDPIT_ROOT/global/bin'; ls -lagG "$SANDPIT_ROOT/global/bin" 2>&1 | head -8`,
+  `echo '$ ls -la ~/.config/sandpit'; ls -lagG "$HOME/.config/sandpit" 2>&1 | head -8`,
 ].join('\n');
 
 /** Runs a fixed look command on a machine and returns what a terminal would show, at most 2000 characters. */
@@ -73,6 +82,9 @@ export async function look(world: World, sprite: string, command: string = LOOK)
     // The stand-in's machines are folders on this laptop; the listing shows paths as the machine sees them.
     const root = join(world.dataDir, 'sprites', sprite, 'root');
     text = text.split(`${root}/home`).join('~').split(root).join('');
+    // A link that points outside the machine's folder would carry this laptop's user name in its path.
+    const user = machineUser();
+    if (user.length >= 3) text = text.split(`/home/${user}`).join('/home/user').split(`/Users/${user}`).join('/Users/user');
     return text.slice(0, 2000);
   } catch {
     return 'this computer did not answer';

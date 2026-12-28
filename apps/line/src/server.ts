@@ -14,7 +14,10 @@ import { grownUpRoutes } from './grownups.js';
 import { GuestError, LISTING, TWIN, guestState, look, reset, tryStart, twinRecover, wreck } from './guest.js';
 import { hearRoutes } from './hear.js';
 import { MoveError, memoryLook, move } from './moves.js';
+import { decide, offerSprite } from './night.js';
 import { notebookRoutes } from './notebook.js';
+import { proofRoutes } from './proof.js';
+import { recordRoutes } from './record.js';
 import { PitError } from './pit.js';
 import { currentDot, lineDots, lineView, resolveScope } from './scope.js';
 import { underRate } from './spoken.js';
@@ -42,6 +45,8 @@ export function createApp(world: World): Hono {
     return c.json({ error: 'internal', childText: errorText({ code: 'pit-unreachable' }, null).shown }, 500);
   });
   app.notFound((c) => c.json({ error: 'not-found' }, 404));
+  // With SANDPIT_RECORD=1 one guest session is written to replay.json as it goes.
+  recordRoutes(app, world);
 
   /**
    * The scope a request may use. A request that carries a visitor cookie is a guest and may name
@@ -256,6 +261,11 @@ export function createApp(world: World): Hono {
         return new Response(packed, { status: 200, headers: { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store', 'x-content-type-options': 'nosniff' } });
       }
       sprite = waySprite(world, s, which);
+      // With no pair open, `me-b` is the copy that holds a night idea: woken and set to the idea asked for.
+      if (!sprite && owner === 'me' && which === 'b' && !world.db.openPair(s.game.id)) {
+        const idea = Number(c.req.query('idea'));
+        sprite = await offerSprite(world, s, Number.isInteger(idea) && idea > 0 ? idea : undefined);
+      }
       if (!sprite) return c.json({ error: 'no-pair' }, 404);
     } else if (name === 'me' || name === 'me-ahead') {
       if (visitorId !== '') return c.json({ error: 'not-yours' }, 403);
@@ -286,10 +296,30 @@ export function createApp(world: World): Hono {
   app.get('/pit/:scope/game', proxy);
   app.get('/pit/:scope/game/*', proxy);
 
-  // Left for the proof page and the night work.
-  const later = (c: Context) => c.json({ error: 'not-built-yet' }, 501);
-  app.get('/api/proof', later);
-  app.post('/api/night/decide', later);
+  proofRoutes(app, world);
+
+  // Keep or bin an idea tried at night. A keep is the one thing that brings night work onto the child's machine.
+  app.post('/api/night/decide', async (c) => {
+    const b = await body(c);
+    // Guests have no night shift.
+    if (visitorOf(c) !== '') return c.json({ error: 'not-yours', childText: line('guest-not-allowed') }, 403);
+    const s = scopeOf(c, 'me');
+    if (s instanceof Response) return s;
+    const parkedId = typeof b.parkedId === 'number' && Number.isInteger(b.parkedId) ? b.parkedId : -1;
+    const decision = b.decision === 'keep' || b.keep === true ? 'keep' : b.decision === 'bin' || b.keep === false ? 'bin' : null;
+    if (decision === null) return c.json({ error: 'bad-decision' }, 400);
+    const release = await world.lock(s.scope, 'night-decide');
+    if (!release) return c.json({ error: 'busy', childText: errorText({ code: 'busy' }, null).shown }, 409);
+    try {
+      const done = await decide(world, s, parkedId, decision);
+      if (!done.ok) return c.json({ ok: false, error: done.error, childText: done.childText }, done.status);
+      await world.idle();
+      const dot = done.dot ? world.db.dot(done.dot.id) ?? done.dot : null;
+      return c.json({ ok: true, status: done.status, childText: done.childText, ...(done.how ? { how: done.how } : {}), ...(dot ? { dotId: dot.id, dot: viewDots([dot], currentDot(world, s)?.id ?? dot.id)[0] } : {}) });
+    } finally {
+      release();
+    }
+  });
 
   const page = async (c: Context): Promise<Response> => c.html(await readFile(join(webDir, 'index.html'), 'utf8'));
   app.get('/', page);

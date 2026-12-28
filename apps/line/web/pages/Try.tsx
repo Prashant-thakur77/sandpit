@@ -13,6 +13,8 @@ import { A } from '../copy/adult';
 import { C } from '../copy/child';
 import { isWorking, lastWorkingBefore } from '../lineState';
 import { useSession } from '../session';
+import { NO_NOTE, noteAfterLine, noteAfterMove } from '../tryState';
+import type { WreckNote } from '../tryState';
 import { Badge, Button, Calm, Link, Shell, Tabs, useApp } from '../ui';
 import { ReplayPlayer } from './Replay';
 
@@ -35,7 +37,7 @@ export function TryPage() {
   const [mine, setMine] = useState<Listings>({});
   const [twin, setTwin] = useState<Listings | null>(null);
   const [wreckState, setWreckState] = useState<'idle' | 'running' | 'used'>('idle');
-  const [wreckNote, setWreckNote] = useState('');
+  const [wreckNote, setWreckNote] = useState<WreckNote>(NO_NOTE);
   const [twinNote, setTwinNote] = useState('');
   const [twinBroken, setTwinBroken] = useState(false);
   const [twinOut, setTwinOut] = useState('');
@@ -101,8 +103,9 @@ export function TryPage() {
     setTally((t) => ({ ...t, backs: t.backs + 1, longest: Math.max(t.longest, secs) }));
     const was = wrecked.current;
     setDone((d) => ({ ...d, back: d.back || was, memory: d.memory || r.how === 'memory' }));
+    // A go-back that plays again clears the line that said the game is broken, however the move was made.
+    setWreckNote((n) => noteAfterMove(n, r.verdict?.works !== false));
     if (was) {
-      setWreckNote('');
       const term = s.lastTerminal as { mine?: { afterBack?: string }; twin?: { afterBack?: string } } | null;
       if (term?.mine?.afterBack) { setMine((m) => ({ ...m, back: term.mine?.afterBack })); if (term.twin?.afterBack) setTwin((m) => ({ ...(m ?? {}), back: term.twin?.afterBack })); }
       else void readTerminal('back');
@@ -112,6 +115,8 @@ export function TryPage() {
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [s.receipt]);
+  // The same when the line, read again, says the game is no longer fallen.
+  useEffect(() => { setWreckNote((n) => noteAfterLine(n, { loaded: line !== null, working, wrecking: wreckState === 'running' })); }, [line, working, wreckState]);
   useEffect(() => { if (tab === 'folder') setDone((d) => (d.folder ? d : { ...d, folder: true })); }, [tab]);
 
   // The clock runs down on the page; the server decides when the visit is over.
@@ -125,7 +130,9 @@ export function TryPage() {
 
   const wreck = async (id: string): Promise<void> => {
     if (!scope || s.busy) return;
-    setWreckState('running'); setWreckNote(''); setTwinNote(''); setTwinOut('');
+    setWreckState('running'); setWreckNote(NO_NOTE); setTwinNote(''); setTwinOut('');
+    // The button stays busy until the line has been read again, so the note is judged against the line after the wreck.
+    let next: 'idle' | 'used' = 'idle';
     try {
       const r = await post<WreckResult>('/api/wreck', { scope, wreck: id });
       setMine({ before: r.terminal.mine.before, after: r.terminal.mine.after });
@@ -133,18 +140,19 @@ export function TryPage() {
       if (r.left) setLeft(r.left);
       const broke = !r.verdict.mine.works;
       wrecked.current = broke;
-      setWreckNote(broke ? `${A.wrecked} ${A.wreckHint}` : A.notBroken);
+      setWreckNote(broke ? { text: `${A.wrecked} ${A.wreckHint}`, broke: true } : { text: A.notBroken, broke: false });
       setTwinBroken(r.verdict.twin ? !r.verdict.twin.works : false);
       setTwinNote(r.twinBusy || !r.verdict.twin ? A.twinBusy : r.verdict.twin.works ? '' : A.wrecked);
       setDone((d) => ({ ...d, wreck: true }));
       setTally((t) => ({ ...t, wrecks: t.wrecks + 1 }));
-      setWreckState(r.left && r.left.wrecks <= 0 ? 'used' : 'idle');
+      next = r.left && r.left.wrecks <= 0 ? 'used' : 'idle';
     } catch (err) {
       const e = err instanceof ApiError ? err : null;
-      setWreckNote(childText(err));
-      setWreckState(e?.status === 429 || e?.code === 'budget' ? 'used' : 'idle');
+      setWreckNote({ text: childText(err), broke: false });
+      next = e?.status === 429 || e?.code === 'budget' ? 'used' : 'idle';
     } finally {
       await s.refresh(true);
+      setWreckState(next);
       setTwinKey((k) => k + 1);
       frame.current?.send({ type: 'sandpit:reset' });
     }
@@ -275,7 +283,7 @@ export function TryPage() {
         <div className="line-side">
           {!working && backTo ? <Button kind="primary" disabled={s.busy} onClick={() => { void s.go(backTo, 'button'); }}>{C.goBackWorked}</Button> : null}
           <WreckButton state={wreckState} onWreck={(id) => { void wreck(id); }} reason={A.wrecksUsed} />
-          {wreckNote ? <p role="status"><b>{wreckNote}</b></p> : null}
+          {wreckNote.text ? <p role="status"><b>{wreckNote.text}</b></p> : null}
         </div>
       </section>
       {s.receipt ? <ReceiptCard receipt={s.receipt} seq={dots.find((d) => d.id === s.receipt?.toDot)?.seq} sentence={dots.find((d) => d.id === s.receipt?.toDot)?.sentence} byMemory={s.byMemory !== null} /> : null}

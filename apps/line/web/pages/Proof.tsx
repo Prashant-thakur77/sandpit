@@ -1,12 +1,27 @@
-// What we measured: tables from `/api/proof`, each with where it ran. Until the route exists the page says so.
+// What we measured: tables from `/api/proof`, each with where it ran. A table with no file yet says so.
 import { get } from '../api';
 import { A } from '../copy/adult';
 import { day } from '../lineState';
 import { Badge, Calm, Shell, useLoad } from '../ui';
-import { ApiError } from '../api';
 
-interface Section { id: string; where?: string; heading: string; sentence?: string; columns: string[]; rows: (string | number)[][]; source?: { files?: string[]; lines?: number }; live?: boolean; notRun?: boolean }
-interface Proof { gitSha?: string; builtAt?: string; standInOnly?: boolean; sections: Section[] }
+interface Section {
+  id: string; key?: string; where?: string | null; whereLabel?: string | null; standInLine?: string; heading: string; sentence?: string;
+  columns: string[]; rows: (string | number)[][]; counts?: Record<string, number>; source?: { files?: string[]; lines?: number };
+  live?: boolean; liveTag?: string; notRun?: boolean; noData?: boolean; text?: string; waitsFor?: string; error?: string; collapsed?: boolean;
+}
+interface Proof { gitSha?: string | null; builtAt?: string | null; standInOnly?: boolean; banner?: string | null; controlsFailed?: string[]; sections: Section[] }
+
+function Rows({ s }: { s: Section }) {
+  const table = (
+    <div className="table-wrap" tabIndex={0}>
+      <table>
+        <thead><tr>{s.columns.map((c) => <th key={c} scope="col">{c}</th>)}</tr></thead>
+        <tbody>{s.rows.map((r, ri) => <tr key={ri}>{r.map((c, ci) => (ci === 0 ? <th key={ci} scope="row">{String(c)}</th> : <td key={ci}>{String(c)}</td>))}</tr>)}</tbody>
+      </table>
+    </div>
+  );
+  return s.collapsed ? <details><summary>{A.proofShowRows(s.rows.length)}</summary>{table}</details> : table;
+}
 
 export function ProofPage() {
   const p = useLoad(() => get<Proof>('/api/proof'), []);
@@ -15,7 +30,7 @@ export function ProofPage() {
   const anchor = (s: Section, i: number): string => { const base = s.id || `t${i}`; const id = anchors.has(base) ? `${base}-${i}` : base; anchors.add(id); return id; };
   const ids = sections.map(anchor);
   const alias = (s: Section, id: string): string | null => { for (const k of ['hearing', 'memory']) if (id !== k && s.id.includes(k) && !ids.includes(k)) { ids.push(k); return k; } return null; };
-  const notReady = p.err instanceof ApiError && p.err.notReady;
+  const failed = p.data?.controlsFailed ?? [];
   return (
     <Shell title={A.proofTitle}>
       <div className="doc">
@@ -23,30 +38,30 @@ export function ProofPage() {
         <p>{A.proofOpen}</p>
         <p className="soft">{A.proofFrame}</p>
         {p.loading && !p.data ? <Calm loading /> : null}
-        {p.err ? (notReady ? <p className="panel" role="status"><b>{A.notReady}</b> {A.notReadyLong}</p> : <p className="panel" role="alert">{A.proofError}</p>) : null}
+        {p.err ? <p className="panel" role="alert">{A.proofError}</p> : null}
+        {failed.length > 0 ? <p className="panel" role="alert">{A.proofControlsFailed(failed.join(', '))}</p> : null}
         {p.data?.standInOnly ? <p className="panel"><Badge>laptop stand-in</Badge> {A.proofStandInOnly}</p> : null}
         {sections.length > 0 ? (
-          <nav aria-label={A.proofContents} className="panel"><h2>{A.proofContents}</h2><ol>{sections.map((s, i) => <li key={ids[i]}><a href={`#${ids[i]}`}>{s.heading}</a>{s.where ? <span className="soft"> ({s.where})</span> : null}</li>)}</ol></nav>
+          <nav aria-label={A.proofContents} className="panel"><h2>{A.proofContents}</h2><ol>{sections.map((s, i) => <li key={ids[i]}><a href={`#${ids[i]}`}>{s.heading}</a>{s.where ? <span className="soft"> ({s.whereLabel ?? s.where}{s.live ? `, ${A.proofLive}` : ''})</span> : null}</li>)}</ol></nav>
         ) : null}
         {sections.map((s, i) => {
           const id = ids[i] ?? `t${i}`;
           const extra = alias(s, id);
           const files = (s.source?.files ?? []).join(', ');
+          const empty = s.noData || s.notRun;
+          const c = s.counts;
           return (
             <section key={id} id={id} className="proof-sec">
               {extra ? <span id={extra} /> : null}
-              <h2>{s.heading} {s.where ? <Badge>{s.where}</Badge> : null} {s.live ? <Badge>{A.proofLive}</Badge> : null}</h2>
+              <h2>{s.heading} {s.where ? <Badge>{s.whereLabel ?? s.where}</Badge> : null} {s.live ? <Badge>{A.proofLive}</Badge> : null}</h2>
               {s.sentence ? <p>{s.sentence}</p> : null}
-              {s.where?.includes('stand-in') ? <p className="soft">{A.proofStandIn}</p> : null}
-              {s.notRun || !s.rows?.length ? <p className="panel">{A.proofEmpty}{files ? ` ${A.proofWaits(files)}` : ''}</p> : (
-                <div className="table-wrap" tabIndex={0}>
-                  <table>
-                    <thead><tr>{s.columns.map((c) => <th key={c} scope="col">{c}</th>)}</tr></thead>
-                    <tbody>{s.rows.map((r, ri) => <tr key={ri}>{r.map((c, ci) => (ci === 0 ? <th key={ci} scope="row">{String(c)}</th> : <td key={ci}>{String(c)}</td>))}</tr>)}</tbody>
-                  </table>
-                </div>
-              )}
-              {!s.notRun && files ? <p className="soft small">{A.proofSource(files, s.source?.lines ?? 0)}</p> : null}
+              {s.standInLine || s.where?.includes('stand-in') ? <p className="soft">{A.proofStandIn}</p> : null}
+              {s.error ? <p className="panel" role="alert">{A.proofFileError}{files ? ` (${files})` : ''}</p>
+                : empty ? <p className="panel">{s.noData ? A.proofEmpty : A.proofNotReduced}{s.waitsFor ? ` ${A.proofWaits(s.waitsFor)}` : ''}</p>
+                : s.rows.length === 0 ? <p className="panel">{A.proofNone}</p>
+                : <Rows s={s} />}
+              {!empty && !s.error && c && typeof c.notBroken === 'number' && typeof c.errored === 'number' ? <p className="soft small">{A.proofLeftOut(c.notBroken, c.errored)}</p> : null}
+              {!empty && !s.error && files ? <p className="soft small">{A.proofSource(files, s.source?.lines ?? 0)}</p> : null}
             </section>
           );
         })}

@@ -10,7 +10,9 @@ import {
   setupCodeLive, signSession, spendByDay, tickItem, validAlias, validPassphrase, verifyCookie, watchDot, watchHtml, watchView,
 } from '@sandpit/core';
 import type { ChecklistItem, CookieCheck, LoginFail, SetupState } from '@sandpit/core';
+import { sitesView, validHost } from '@sandpit/core';
 import type { Helpers } from './hear.js';
+import { nightLog, runJob } from './night.js';
 import { restoreWithRetry, untilPlaying } from './moves.js';
 import type { World } from './world.js';
 
@@ -130,7 +132,8 @@ export function grownUpRoutes(app: Hono, world: World, h: Helpers): void {
       waiting: approvals.filter((a) => a.decision === null && (a.kind === 'publish' || a.kind === 'site')),
       watch: watchState(),
       consent: consent.decision === null ? null : { ...consent, version: CONSENT_VERSION, sha256: CONSENT_SHA256 },
-      sites: { allowed: [], requests: approvals.filter((a) => a.kind === 'site').map((a) => ({ id: a.id, host: (a.payload as Record<string, unknown>).host ?? '', status: a.decision ?? 'waiting' })) },
+      // The list and each request's status are decided in core; an approved site comes with the exact command to run.
+      sites: sitesView(approvals, db.kvJson<Record<string, string>>('sites.applied') ?? {}, world.alias, world.now(), world.driver.kind === 'local'),
       spend: {
         days: spendByDay(all, world.now()),
         ...(last ? { lastChangeUsd: last.usd } : {}),
@@ -140,7 +143,7 @@ export function grownUpRoutes(app: Hono, world: World, h: Helpers): void {
       connections: connectionsView(world.connectors.standIns, world.driver.kind === 'local' ? 'local' : 'sprites'),
       folder: { mode, needsReconnect },
       deleteChecklist: db.kvJson<ChecklistItem[]>('delete.checklist'),
-      nights: db.raw.prepare('SELECT date, job, ok, detail, ms FROM nights ORDER BY id DESC LIMIT 30').all().map((r) => ({ ...r, ok: r.ok === 1 })),
+      nights: nightLog(world, 30),
     };
   };
 
@@ -200,7 +203,20 @@ export function grownUpRoutes(app: Hono, world: World, h: Helpers): void {
         const removed = db.raw.prepare('DELETE FROM words WHERE word = ?').run(word).changes;
         return c.json({ ok: Number(removed) > 0 });
       }
-      if (step === 'run-night') return c.json({ error: 'not-built-yet' }, 501);
+      if (step === 'run-night') {
+        // "Run tonight's jobs now": the same jobs the automations run, in this process.
+        const night = await runJob(world, 'night', { force: true });
+        const tidy = await runJob(world, 'tidy');
+        return c.json({ ok: night.ok && tidy.ok, night, tidy, nights: nightLog(world, 30) });
+      }
+      if (step === 'site-applied') {
+        // Recorded after the installer ran the command; the policy itself is changed by that command alone.
+        const host = typeof b.host === 'string' ? b.host.toLowerCase() : '';
+        const approved = db.approvals().some((a) => a.kind === 'site' && a.decision === 'yes' && typeof a.payload === 'object' && String(a.payload.host ?? '').toLowerCase() === host);
+        if (!validHost(host) || !approved) return c.json({ error: 'not-approved' }, 400);
+        db.kvSet('sites.applied', JSON.stringify({ ...(db.kvJson<Record<string, string>>('sites.applied') ?? {}), [host]: world.now() }));
+        return c.json({ ok: true });
+      }
       return c.json({ error: 'bad-step' }, 400);
     }
 
@@ -284,7 +300,9 @@ export function grownUpRoutes(app: Hono, world: World, h: Helpers): void {
       const said = line(b.decision === 'yes' ? 'grown-up-yes' : 'grown-up-no');
       db.insertAct({ at: world.now(), kind: 'grown-up-decided', text: said, because: line('asking-grown-up'), becauseRef: `approvals:${id}`, outcome: b.decision, gameId: db.gameByAlias(world.alias)?.id ?? null });
     }
-    return c.json({ ok: true, approval: db.approvals().find((a) => a.id === id), watch: watchState() });
+    const sites = sitesView(db.approvals(), db.kvJson<Record<string, string>>('sites.applied') ?? {}, world.alias, world.now(), world.driver.kind === 'local');
+    const command = approval?.kind === 'site' ? sites.requests.find((r) => r.id === id)?.command ?? null : null;
+    return c.json({ ok: true, approval: db.approvals().find((a) => a.id === id), watch: watchState(), ...(approval?.kind === 'site' ? { sites, command } : {}) });
   });
 
   app.post('/api/grown-ups/passphrase', async (c) => {

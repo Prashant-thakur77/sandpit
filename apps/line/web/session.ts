@@ -175,6 +175,8 @@ export function useSession(scope: string | null): Session {
       if (raw.terminal && typeof raw.terminal === 'object') setLastTerminal(raw.terminal as Record<string, unknown>);
       if (how === 'memory') setByMemory(r.toDot); else { setLit([]); setByMemory(null); }
       setStatus(r.verdict && !r.verdict.works ? L['not-playing'] ?? '' : how === 'forward' ? C.movedForward : C.movedBack);
+      // The game is checked again after a move, so the page never keeps saying "broken" from an older check.
+      await refresh(true);
       return r;
     } catch (err) { setError(childText(err)); return null; } finally { await end(); }
   };

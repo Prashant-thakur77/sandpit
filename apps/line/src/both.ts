@@ -76,7 +76,7 @@ export async function bothWays(world: World, s: Scope, sentence: string, heardRa
   if (s.visitor && !guestBothAllowed(world.maxSprites)) { emit({ type: 'error', childText: line('both-busy') }); return; }
   const parent = opts.existing ? (opts.existing.parentDot !== null ? db.dot(opts.existing.parentDot) : null) : currentDot(world, s);
   const working = s.sprite;
-  let mode = chooseMode(spareFor((await driver.list()).map((i) => i.name), world.maxSprites, working));
+  let mode = chooseMode(spareFor((await driver.list()).map((i) => i.name), world.maxSprites, working, !s.visitor && world.db.parkedRows().some((p) => p.gameId === s.game.id && p.status === 'tried')));
   if (mode === 'blocked') { emit({ type: 'error', childText: line('both-night-pick') }); return; }
 
   // Way 1: the change itself, or the dot that was just made.

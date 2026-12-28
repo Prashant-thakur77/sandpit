@@ -196,7 +196,7 @@ export function GrownUpsPage() {
           <>
             <p>{A.guSitesLine}</p>
             <ul>{(d.sites?.allowed ?? []).map((x) => <li key={x}>{x}</li>)}</ul>
-            {(d.sites?.requests ?? []).length ? <ul className="plain-list">{(d.sites?.requests ?? []).map((r) => <li key={s(r.id)}><span className="mono">{s(r.host)}</span>: {A.guSiteStatus[s(r.status)] ?? s(r.status)}</li>)}</ul> : null}
+            {(d.sites?.requests ?? []).length ? <ul className="plain-list">{(d.sites?.requests ?? []).map((r) => <li key={s(r.id)}><span className="mono">{s(r.host)}</span>: {A.guSiteStatus[s(r.status)] ?? s(r.status)}{r.command ? <><br />{A.guSiteCommand} <code className="mono">{s(r.command)}</code></> : null}</li>)}</ul> : null}
           </>
         ))}
         {card(A.guSpend, (
@@ -217,7 +217,7 @@ export function GrownUpsPage() {
             {(d.nights ?? []).length === 0 ? <p>{A.guNightNone}</p> : (
               <div className="table-wrap" tabIndex={0}><table>
                 <thead><tr><th scope="col">Date</th><th scope="col">Job</th><th scope="col">Ran</th><th scope="col">What happened</th></tr></thead>
-                <tbody>{(d.nights ?? []).map((n, i) => <tr key={i}><th scope="row">{s(n.date)}</th><td>{s(n.job)}</td><td>{n.ok ? 'yes' : 'no'}</td><td>{s(n.detail)}</td></tr>)}</tbody>
+                <tbody>{(d.nights ?? []).map((n, i) => <tr key={i}><th scope="row">{s(n.date)}</th><td>{s(n.job)}</td><td>{n.ok ? 'yes' : 'failed'}</td><td>{s(n.what)}</td></tr>)}</tbody>
               </table></div>
             )}
             <Button busy={busy} onClick={() => { void step('run-night'); }}>{A.guNightRun}</Button>

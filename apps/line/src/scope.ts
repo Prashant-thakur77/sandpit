@@ -1,7 +1,7 @@
 // Scopes: `me` is the child's own line; a visitor id is a guest's line on a guest fork.
 // A guest's line is the fork's sample dots followed by the visit's own dots.
 import { createHash } from 'node:crypto';
-import { isFallen, viewDots } from '@sandpit/core';
+import { isFallen, keepPlan, viewDots } from '@sandpit/core';
 import type { DotView, Game, PairRow, PlaytestVerdict } from '@sandpit/core';
 import { validateGame } from '@sandpit/kit/schema';
 import type { DotFull, GameRow, VisitorRow } from './db.js';
@@ -47,7 +47,8 @@ export function setupScope(game: GameRow): Scope {
 }
 
 export function lineDots(world: World, s: Scope): DotFull[] {
-  return world.db.dotsOf(s.gameIds).sort((a, b) => a.seq - b.seq || a.id - b.id);
+  // A night try lives on its own copy. It is not a place on the line until the child keeps it.
+  return world.db.dotsOf(s.gameIds).filter((d) => d.kind !== 'night').sort((a, b) => a.seq - b.seq || a.id - b.id);
 }
 
 /** The pair as `/api/line` shows it. A pair with no fork runs in turns on the one machine. */
@@ -137,6 +138,8 @@ export interface LineView {
   pair: { id: number; a: number | null; b: number | null; mode: 'two' | 'turns'; status: PairRow['status']; sentence: string; parent: number | null } | null;
   busy: string | null;
   verdict: PlaytestVerdict | null;
+  /** Ideas tried at night that wait for keep or bin. Their dots are in `dots` with kind `night`. */
+  offers: { parkedId: number; sentence: string; nightDot: number; gameMovedOn: boolean }[];
   left?: unknown;
 }
 
@@ -160,6 +163,19 @@ export function stripCounts(world: World, s: Scope): StripCounts {
   };
 }
 
+/** The morning offers: ideas tried at night whose copy works. Which of them needs saying again is decided in core. */
+export function nightOffers(world: World, s: Scope): LineView['offers'] {
+  if (s.visitor || s.scope !== 'me') return [];
+  const here = currentDot(world, s);
+  const out: LineView['offers'] = [];
+  for (const p of world.db.parkedRows()) {
+    if (p.gameId !== s.game.id || p.status !== 'tried' || p.nightDot === null) continue;
+    const dot = world.db.dot(p.nightDot);
+    if (dot?.works) out.push({ parkedId: p.id, sentence: p.sentence, nightDot: dot.id, gameMovedOn: keepPlan(dot, here) === 'say-again' });
+  }
+  return out;
+}
+
 export async function lineView(world: World, s: Scope, fresh = false): Promise<LineView> {
   const pair = pairView(world, s);
   // The second way of a pair is drawn while the pair is open and never after.
@@ -169,8 +185,10 @@ export async function lineView(world: World, s: Scope, fresh = false): Promise<L
   let checkpoints = 0;
   try { checkpoints = (await world.driver.listCheckpoints(s.sprite)).length; } catch { checkpoints = 0; }
   const verdict = world.busy(s.scope) ? null : await lastVerdict(world, s.sprite, fresh);
-  const views = viewDots(dots, current?.id ?? null, ahead);
-  const byId = new Map(dots.map((d) => [d.id, d]));
+  const waiting = nightOffers(world, s);
+  const nightDots = waiting.map((o) => world.db.dot(o.nightDot)).filter((d): d is DotFull => d !== null);
+  const views = viewDots([...dots, ...nightDots], current?.id ?? null, ahead);
+  const byId = new Map([...dots, ...nightDots].map((d) => [d.id, d]));
   return {
     game: { id: s.game.id, name: s.game.name, sprite: s.sprite, alias: s.game.alias },
     dots: views.map((v) => ({ ...v, gameSha: world.db.kvGet(`sha:${v.id}`), checkpointId: byId.get(v.id)?.checkpointId ?? '' })),
@@ -184,5 +202,6 @@ export async function lineView(world: World, s: Scope, fresh = false): Promise<L
     pair,
     busy: world.busy(s.scope),
     verdict,
+    offers: waiting,
   };
 }

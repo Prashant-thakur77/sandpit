@@ -445,14 +445,13 @@ describe('taking turns with three Sprites', () => {
   });
 });
 
-describe('routes that are not built yet', () => {
-  it('answer 501', async () => {
-    for (const path of ['/api/night/decide']) {
-      const res = await post(t.app, path, {});
-      expect(res.status).toBe(501);
-      expect(await res.json()).toEqual({ error: 'not-built-yet' });
-    }
-    expect((await get(t.app, '/api/proof')).status).toBe(501);
+describe('the proof tables and the night decision', () => {
+  it('answer, and a night decision with no choice in it is refused', async () => {
+    const res = await post(t.app, '/api/night/decide', {});
+    expect(res.status).toBe(400);
+    expect(await res.json()).toEqual({ error: 'bad-decision' });
+    expect((await post(t.app, '/api/night/decide', { parkedId: 999, decision: 'keep' })).status).toBe(404);
+    expect((await get(t.app, '/api/proof')).status).toBe(200);
   });
 
   it('serves the one page at / and /try', async () => {

@@ -290,8 +290,8 @@ describe('page shells and the counts strip', () => {
     expect(typeof counts.dots).toBe('number');
   });
 
-  it('still answers 501 for the proof tables and the night decision', async () => {
-    expect((await get(t.app, '/api/proof')).status).toBe(501);
-    expect((await post(t.app, '/api/night/decide', {})).status).toBe(501);
+  it('answers for the proof tables, and refuses a night decision with no choice in it', async () => {
+    expect((await get(t.app, '/api/proof')).status).toBe(200);
+    expect((await post(t.app, '/api/night/decide', {})).status).toBe(400);
   });
 });
