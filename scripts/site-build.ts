@@ -60,7 +60,7 @@ export function staticIndex(shell: string, words: HomeWords): string {
   const noscript = `<noscript>\n  <h1>Sandpit</h1>\n  <p>${escapeHtml(words.tagline)}</p>\n  <p>${escapeHtml(words.line)}</p>\n  <p>This page needs JavaScript to play the recording. <a href="${words.repo}">Read the code</a>.</p>\n</noscript>`;
   const html = shell
     .replace(/<noscript>[\s\S]*?<\/noscript>/u, noscript)
-    .replace('<title>Sandpit</title>', `<title>Sandpit</title>\n${previewTags(words)}\n<link rel="icon" href="data:,">\n<link rel="stylesheet" href="./app.css">`)
+    .replace('<title>Sandpit</title>', `<title>Sandpit</title>\n<base href="/">\n${previewTags(words)}\n<link rel="icon" href="data:,">\n<link rel="stylesheet" href="./app.css">`)
     .replace('<script type="module" src="/app.js"></script>', `<script>window.__SANDPIT_STATIC__=${flag};</script>\n<script type="module" src="./app.js"></script>`);
   if (!html.includes('__SANDPIT_STATIC__') || !html.includes('./app.css') || html.includes('src="/app.js"')) throw new Error('the page shell has changed: the static index could not be made from it');
   return html;
