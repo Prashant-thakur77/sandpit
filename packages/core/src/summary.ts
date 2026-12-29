@@ -7,7 +7,7 @@ export const SUMMARY_MAX = 80;
 
 function thingName(t: Thing | undefined): string {
   if (!t) return 'thing';
-  return t.name ?? (t.kind === 'decor' ? t.shape : t.kind === 'enemy' ? 'baddie' : t.kind);
+  return t.name ?? (t.kind === 'decor' ? t.shape : t.kind === 'enemy' ? 'baddie' : t.kind === 'pit' ? 'hole' : t.kind === 'bouncer' ? 'ball' : t.kind);
 }
 
 function the(name: string, named: boolean): string {

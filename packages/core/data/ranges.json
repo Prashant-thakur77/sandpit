@@ -1,26 +1,20 @@
 {
   "source": "the kit spec section 3.1 (settings schema). Mirrored here so the rule path can clamp without importing the kit. The kit's validateGame stays the authority.",
-  "world": { "width": 800, "height": 450, "groundY": 410, "gravity": { "min": 200, "max": 3000, "default": 1400 } },
-  "name": { "min": 1, "max": 40 },
-  "hero": {
-    "nameMax": 24,
-    "size": { "min": 16, "max": 160, "default": 48 },
-    "speed": { "min": 40, "max": 600, "default": 220 },
-    "jump": { "min": 0, "max": 1200, "default": 520 },
-    "lives": { "min": 1, "max": 9, "default": 3 }
-  },
-  "things": {
-    "max": 80,
-    "nameMax": 24,
-    "w": { "min": 8, "max": 800 },
-    "h": { "min": 8, "max": 450 },
-    "points": { "min": 0, "max": 100, "default": 1 },
-    "move": { "range": { "min": 0, "max": 600 }, "speed": { "min": 0, "max": 400 } }
-  },
-  "rules": { "seconds": { "min": 5, "max": 600, "default": 30 } },
-  "text": { "max": 60 },
-  "shapes": ["cat", "dog", "robot", "blob", "dragon", "bird", "fish", "star", "box", "ball", "tree", "cloud", "coin", "flag", "spike", "drawing"],
-  "kinds": ["platform", "coin", "enemy", "flag", "spike", "decor"],
-  "wins": ["reach-flag", "collect-all", "survive"],
-  "touchEnemy": ["lose-life", "bounce", "nothing"]
+  "world": {"width": 800, "height": 450, "groundY": 410, "gravity": {"min": 200, "max": 3000, "default": 1400}, "pace": {"min": 40, "max": 600, "runner": 200, "catcher": 140, "bounce": 260}, "grow": {"min": 0, "max": 30}},
+  "name": {"min": 1, "max": 40},
+  "hero": {"nameMax": 24, "size": {"min": 16, "max": 160, "default": 48}, "speed": {"min": 40, "max": 600, "default": 220}, "jump": {"min": 0, "max": 1200, "default": 520}, "lives": {"min": 1, "max": 9, "default": 3}},
+  "things": {"max": 80, "nameMax": 24, "w": {"min": 8, "max": 800}, "h": {"min": 8, "max": 450}, "points": {"min": 0, "max": 100, "default": 1}, "move": {"range": {"min": 0, "max": 600}, "speed": {"min": 0, "max": 400}}, "textMax": 24},
+  "rules": {"seconds": {"min": 5, "max": 600, "default": 30}, "goal": {"min": 1, "max": 999, "default": 10}, "timer": {"min": 5, "max": 600, "default": 60}},
+  "text": {"max": 60},
+  "shapes": ["cat", "dog", "robot", "blob", "dragon", "bird", "fish", "star", "box", "ball", "tree", "cloud", "coin", "flag", "spike", "drawing", "ghost", "heart", "rocket", "mushroom", "crown", "snowman", "frog", "bunny", "bee", "flower", "apple", "sun", "moon", "rock", "gem", "house", "sign"],
+  "everydayShapes": ["ghost", "heart", "rocket", "mushroom", "crown", "snowman", "frog", "bunny", "bee", "flower", "apple", "sun", "moon", "rock", "gem", "house", "sign"],
+  "kinds": ["platform", "coin", "enemy", "flag", "spike", "decor", "pit", "bouncer"],
+  "wins": ["reach-flag", "collect-all", "survive", "score"],
+  "touchEnemy": ["lose-life", "bounce", "nothing"],
+  "audio": {"pitch": {"min": 0.5, "max": 2, "default": 1}},
+  "modes": ["runner", "catcher", "bounce"],
+  "weathers": ["rain", "snow", "stars"],
+  "scenes": ["beach", "forest", "space", "city", "snow"],
+  "tunes": ["happy", "calm", "spooky"],
+  "sounds": ["jump", "coin", "hurt", "win", "lose"]
 }

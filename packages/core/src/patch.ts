@@ -27,16 +27,21 @@ type Op = JsonPatchOp['op'];
 export const ALLOWED_PATHS: readonly { pattern: RegExp; ops: readonly Op[] }[] = [
   { pattern: /^\/name$/u, ops: ['replace'] },
   { pattern: /^\/world\/(sky|ground|gravity)$/u, ops: ['replace'] },
+  { pattern: /^\/world\/(weather|scene|pace|grow)$/u, ops: ['add', 'replace', 'remove'] },
   { pattern: /^\/hero\/(name|shape|color|size|speed|jump|lives|x|y)$/u, ops: ['replace'] },
   { pattern: /^\/hero\/drawing$/u, ops: ['add', 'replace', 'remove'] },
   { pattern: /^\/things\/-$/u, ops: ['add'] },
   { pattern: /^\/things\/\d+$/u, ops: ['remove'] },
   { pattern: /^\/things\/\d+\/(kind|shape|color|x|y|w|h)$/u, ops: ['replace'] },
-  { pattern: /^\/things\/\d+\/(name|points|drawing)$/u, ops: ['add', 'replace', 'remove'] },
+  { pattern: /^\/things\/\d+\/(name|points|drawing|text)$/u, ops: ['add', 'replace', 'remove'] },
   { pattern: /^\/things\/\d+\/move$/u, ops: ['add', 'replace', 'remove'] },
   { pattern: /^\/things\/\d+\/move\/(dx|dy|range|speed)$/u, ops: ['replace'] },
   { pattern: /^\/rules\/(win|touchEnemy)$/u, ops: ['replace'] },
-  { pattern: /^\/rules\/seconds$/u, ops: ['add', 'replace', 'remove'] },
+  { pattern: /^\/rules\/(seconds|goal|timer)$/u, ops: ['add', 'replace', 'remove'] },
+  { pattern: /^\/audio$/u, ops: ['add', 'replace'] },
+  { pattern: /^\/audio\/(on|music|tune)$/u, ops: ['add', 'replace', 'remove'] },
+  { pattern: /^\/audio\/pitch$/u, ops: ['add', 'replace'] },
+  { pattern: /^\/audio\/pitch\/(jump|coin|hurt|win|lose)$/u, ops: ['add', 'replace', 'remove'] },
   { pattern: /^\/text\/(title|win|lose)$/u, ops: ['replace'] },
 ];
 

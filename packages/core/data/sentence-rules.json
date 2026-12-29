@@ -119,7 +119,7 @@
     { "do": "same-colour", "re": "^{MAKE} {T} the same (?:colour|color) as {T2}$" },
     { "do": "shade", "re": "^{MAKE} {T} (?<dir>darker|lighter)$" },
     { "do": "colour", "re": "^{PAINT} {T} (?<color>{COLOR})$" },
-    { "do": "shape", "re": "^(?:turn|change|make) {T} (?:into|to) an? (?<shape>{SHAPE})$" },
+    { "do": "shape", "re": "^(?:turn|change|make) {T} (?:into|to) (?:an? )?(?<shape>{SHAPE})s?$" },
     { "do": "shape", "re": "^{MAKE} {T} an? (?<shape>{SHAPE})$" },
     { "do": "stop", "re": "^stop {T} (?:moving|from moving)$" },
     { "do": "stop", "re": "^{MAKE} {T} (?:stay still|stop moving|stop)$" },
@@ -135,7 +135,7 @@
     { "do": "jump", "re": "^jump {HIGHER}$" },
     { "do": "higher", "re": "^{MAKE} {T} (?:be |go )?{HIGHER}$" },
     { "do": "remove", "re": "^{REMOVE} (?<all>all (?:of )?)?{T}$" },
-    { "do": "add", "re": "^(?:(?<verb>add|put in|make|create|build|give me|i want|have) )?(?:(?<count>a|an|another|one more|some|more|{N}) )?(?<adj>(?:(?:{ADJ}) )*)(?<noun>{NOUN})(?<extra> that (?:walks|moves)(?: around)?| at the end)?$" }
+    { "do": "add", "re": "^(?:(?<verb>add|put in|put|make|create|build|draw|give me|i want|i need|we need|i would like|i'd like|can i have|can we have|could i have|can there be|could there be|let there be|there should be|have) )?(?:(?<count>a few more|a few|a couple more|a couple of|a couple|some more|several|many|another|one more|some|more|an|a|(?:{N}) more|{N}) )?(?<adj>(?:(?:{ADJ}) )*)(?<noun>{NOUN})(?<extra> that (?:walks|moves|goes|flies|slides)(?: around| about| up and down| side to side)?| at the end)?(?: (?:in|to|into) (?:the|my) game| in| too| as well| here)?$" }
   ],
   "shapes": {
     "R01": { "shape": "make {T:hero} jump {M} higher", "example": "make the cat jump higher", "summary": "{Name} jumps higher now.", "looks": false, "alt": "strength" },

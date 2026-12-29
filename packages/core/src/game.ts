@@ -91,13 +91,18 @@ export function checkGame(input: unknown): ValidateResult {
     if (!isColor(world.sky)) errors.push('world.sky must be a colour');
     if (!isColor(world.ground)) errors.push('world.ground must be a colour');
     inRange(errors, 'world.gravity', world.gravity, RANGES.world.gravity.min, RANGES.world.gravity.max);
+    if (world.weather !== undefined && !(RANGES.weathers as string[]).includes(world.weather)) errors.push('world.weather is not a kind of weather');
+    if (world.scene !== undefined && !(RANGES.scenes as string[]).includes(world.scene)) errors.push('world.scene is not a scene');
+    if (world.pace !== undefined) inRange(errors, 'world.pace', world.pace, RANGES.world.pace.min, RANGES.world.pace.max);
+    if (world.grow !== undefined) inRange(errors, 'world.grow', world.grow, RANGES.world.grow.min, RANGES.world.grow.max);
   }
+  if (g.mode !== undefined && !(RANGES.modes as string[]).includes(g.mode)) errors.push('mode is not a kind of game');
 
   const hero = g.hero;
   if (typeof hero !== 'object' || hero === null) errors.push('hero is missing');
   else {
     text(errors, 'hero.name', hero.name, 1, RANGES.hero.nameMax);
-    if (!SHAPES.includes(hero.shape)) errors.push('hero.shape must be one of the 16 shapes');
+    if (!SHAPES.includes(hero.shape)) errors.push('hero.shape must be one of the shapes');
     if (!isColor(hero.color)) errors.push('hero.color must be a colour');
     inRange(errors, 'hero.size', hero.size, RANGES.hero.size.min, RANGES.hero.size.max);
     inRange(errors, 'hero.speed', hero.speed, RANGES.hero.speed.min, RANGES.hero.speed.max);
@@ -124,7 +129,7 @@ export function checkGame(input: unknown): ValidateResult {
       else seen.add(t.id);
       if (!KINDS.includes(t.kind)) errors.push(`${label}.kind is not a kind`);
       if (t.name !== undefined) text(errors, `${label}.name`, t.name, 1, RANGES.things.nameMax);
-      if (!SHAPES.includes(t.shape)) errors.push(`${label}.shape must be one of the 16 shapes`);
+      if (!SHAPES.includes(t.shape)) errors.push(`${label}.shape must be one of the shapes`);
       if (!isColor(t.color)) errors.push(`${label}.color must be a colour`);
       inRange(errors, `${label}.w`, t.w, RANGES.things.w.min, RANGES.things.w.max);
       inRange(errors, `${label}.h`, t.h, RANGES.things.h.min, RANGES.things.h.max);
@@ -132,6 +137,7 @@ export function checkGame(input: unknown): ValidateResult {
         errors.push(`${label} must be inside the world`);
       }
       if (t.points !== undefined) inRange(errors, `${label}.points`, t.points, RANGES.things.points.min, RANGES.things.points.max, true);
+      if (t.text !== undefined) text(errors, `${label}.text`, t.text, 1, RANGES.things.textMax);
       if (t.drawing !== undefined && !(typeof t.drawing === 'string' && DRAWING.test(t.drawing))) errors.push(`${label}.drawing must be drawings/<file>.png`);
       if (t.shape === 'drawing' && t.drawing === undefined) errors.push(`${t.id} needs a drawing file`);
       if (t.move !== undefined) {
@@ -163,6 +169,8 @@ export function checkGame(input: unknown): ValidateResult {
     if (!(RANGES.wins as string[]).includes(rules.win)) errors.push('rules.win is not a way to win');
     if (!(RANGES.touchEnemy as string[]).includes(rules.touchEnemy)) errors.push('rules.touchEnemy is not known');
     if (rules.seconds !== undefined) inRange(errors, 'rules.seconds', rules.seconds, RANGES.rules.seconds.min, RANGES.rules.seconds.max);
+    if (rules.goal !== undefined) inRange(errors, 'rules.goal', rules.goal, RANGES.rules.goal.min, RANGES.rules.goal.max, true);
+    if (rules.timer !== undefined) inRange(errors, 'rules.timer', rules.timer, RANGES.rules.timer.min, RANGES.rules.timer.max);
     if (Array.isArray(things)) {
       if (rules.win === 'reach-flag' && !things.some((t) => t?.kind === 'flag')) errors.push('win reach-flag needs a flag');
       if (rules.win === 'collect-all' && !things.some((t) => t?.kind === 'coin')) errors.push('win collect-all needs a coin');
@@ -175,6 +183,25 @@ export function checkGame(input: unknown): ValidateResult {
     text(errors, 'text.title', words.title, 0, RANGES.text.max);
     text(errors, 'text.win', words.win, 0, RANGES.text.max);
     text(errors, 'text.lose', words.lose, 0, RANGES.text.max);
+  }
+
+  const audio = g.audio;
+  if (audio !== undefined) {
+    if (typeof audio !== 'object' || audio === null) errors.push('audio must be an object');
+    else {
+      if (audio.on !== undefined && typeof audio.on !== 'boolean') errors.push('audio.on must be true or false');
+      if (audio.music !== undefined && typeof audio.music !== 'boolean') errors.push('audio.music must be true or false');
+      if (audio.tune !== undefined && !(RANGES.tunes as string[]).includes(audio.tune)) errors.push('audio.tune is not a tune');
+      if (audio.pitch !== undefined) {
+        if (typeof audio.pitch !== 'object' || audio.pitch === null) errors.push('audio.pitch must be an object');
+        else {
+          for (const [name, value] of Object.entries(audio.pitch)) {
+            if (!(RANGES.sounds as string[]).includes(name)) errors.push(`audio.pitch.${name} is not a sound`);
+            else inRange(errors, `audio.pitch.${name}`, value, RANGES.audio.pitch.min, RANGES.audio.pitch.max);
+          }
+        }
+      }
+    }
   }
 
   return errors.length === 0 ? { ok: true, game: input as Game } : { ok: false, errors };

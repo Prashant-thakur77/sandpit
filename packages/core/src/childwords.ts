@@ -14,7 +14,8 @@ export type ErrorCode =
   | 'needs-flag' | 'needs-coin' | 'rules-error' | 'threw' | 'hero-stuck' | 'nothing-changed'
   | 'not-built' | 'kit-missing' | 'no-game' | 'tool-broken' | 'no-model' | 'model-failed'
   | 'npm-failed' | 'pit-unreachable' | 'checkpoint-failed' | 'dot-not-saved' | 'disk-full'
-  | 'at-limit' | 'no-room' | 'not-found' | 'needed' | 'full' | 'busy';
+  | 'at-limit' | 'no-room' | 'not-found' | 'needed' | 'full' | 'busy'
+  | 'nothing-to-see' | 'no-score' | 'cannot-win' | 'falls-forever' | 'unclear';
 
 export interface ErrorCause {
   code: ErrorCode;
@@ -157,6 +158,10 @@ export function causeOfVerdict(verdict: Pick<PlaytestVerdict, 'works' | 'reason'
     case 'nothing-changed': return { code: 'nothing-changed', brokenDot: true };
     case 'not-built': return { code: /kit not installed/u.test(detail) ? 'kit-missing' : 'not-built', brokenDot: true };
     case 'no-game': return { code: 'no-game', brokenDot: true };
+    case 'nothing-to-see': return { code: 'nothing-to-see', brokenDot: true };
+    case 'no-score': return { code: 'no-score', brokenDot: true };
+    case 'cannot-win': return { code: 'cannot-win', brokenDot: true };
+    case 'falls-forever': return { code: 'falls-forever', brokenDot: true };
     default: return { code: 'bad-settings', brokenDot: true };
   }
 }

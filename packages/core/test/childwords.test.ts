@@ -70,9 +70,9 @@ describe('childwords B19: every row of the step table', () => {
 });
 
 describe('childwords B20: every error row', () => {
-  it('has rows E1 to E28, each with shown and spoken text', () => {
-    expect(ERROR_ROWS.map((r) => r.id)).toEqual(Array.from({ length: 28 }, (_, i) => `E${i + 1}`));
-    expect(new Set(ERROR_CODES).size).toBe(28);
+  it('has rows E1 to E33, each with shown and spoken text', () => {
+    expect(ERROR_ROWS.map((r) => r.id)).toEqual(Array.from({ length: 33 }, (_, i) => `E${i + 1}`));
+    expect(new Set(ERROR_CODES).size).toBe(33);
   });
 
   it.each(ERROR_ROWS.map((r) => [r.id, r.code] as [string, string]))('%s (%s) gives non-empty shown and spoken text with nothing left to fill in', (id, code) => {

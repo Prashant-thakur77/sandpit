@@ -51,7 +51,12 @@
     { "id": "E25", "code": "not-found", "shown": "I can't find {word} in your game.", "spoken": "I can't find {word} in your game.", "buttons": [] },
     { "id": "E26", "code": "needed", "shown": "You need the {word} to win. Change how you win, then I can take it away.", "spoken": "You need the {word} to win.", "buttons": [] },
     { "id": "E27", "code": "full", "shown": "Your game is full of things. Take some away, then ask again.", "spoken": "Your game is full of things.", "buttons": [] },
-    { "id": "E28", "code": "busy", "shown": "I am still working on the last one. One moment.", "spoken": "I am still working on the last one.", "buttons": [] }
+    { "id": "E28", "code": "busy", "shown": "I am still working on the last one. One moment.", "spoken": "I am still working on the last one.", "buttons": [] },
+    { "id": "E29", "code": "nothing-to-see", "shown": "I played it, but there is nothing to play with.", "spoken": "There is nothing to play with.", "buttons": ["go-back", "try-again"] },
+    { "id": "E30", "code": "no-score", "shown": "I played it, but there is no way to get points.", "spoken": "There is no way to get points.", "buttons": ["go-back", "try-again"] },
+    { "id": "E31", "code": "cannot-win", "shown": "I played it and could not win. It may be too hard now.", "spoken": "I played it and could not win.", "buttons": ["go-back", "try-again"] },
+    { "id": "E32", "code": "falls-forever", "shown": "{hero} falls out of the game at the start.", "spoken": "{hero} falls out of the game at the start.", "buttons": ["go-back", "try-again"] },
+    { "id": "E33", "code": "unclear", "shown": "I am not sure what you mean by {word}.", "spoken": "I am not sure what you mean.", "buttons": [], "nothingChanged": true }
   ],
   "lines": {
     "same-as-before": "Your game is the same as before.",

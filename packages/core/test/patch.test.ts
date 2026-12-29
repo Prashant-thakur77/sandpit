@@ -90,8 +90,9 @@ describe('checkPatch: operations and paths', () => {
     expect(pathAllowed(op, path)).toBe(true);
   });
 
-  it('the allow list has the 13 rows of the spec', () => {
-    expect(ALLOWED_PATHS.length).toBe(13);
+  it('the allow list has the 13 rows of the spec and 6 for weather, scenes, signs, timers, goals and sound', () => {
+    expect(ALLOWED_PATHS.length).toBe(18);
+    expect(ALLOWED_PATHS.some((row) => row.pattern.test('/mode'))).toBe(false);
   });
 
   it('a path that does not exist is a bad path', () => {

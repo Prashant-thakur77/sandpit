@@ -9,6 +9,7 @@ import budgetsJson from '../data/budgets.json' with { type: 'json' };
 import sorterRulesJson from '../data/sorter-rules.json' with { type: 'json' };
 import sorterExamplesJson from '../data/sorter-examples.json' with { type: 'json' };
 import sentenceRulesJson from '../data/sentence-rules.json' with { type: 'json' };
+import sentenceRulesMoreJson from '../data/sentence-rules-more.json' with { type: 'json' };
 import ordersJson from '../data/orders.json' with { type: 'json' };
 import openerWordsJson from '../data/opener-words.json' with { type: 'json' };
 import childwordsJson from '../data/childwords.json' with { type: 'json' };
@@ -25,6 +26,8 @@ export const BUDGET_DATA = budgetsJson;
 export const SORTER_RULES = sorterRulesJson;
 export const SORTER_EXAMPLES = sorterExamplesJson;
 export const SENTENCE_RULES = sentenceRulesJson;
+/** Sentence rules for weather, scenes, signs, timers, goals, pace and sound. Each row names its source. */
+export const SENTENCE_RULES_MORE = sentenceRulesMoreJson;
 export const ORDER_DATA = ordersJson;
 export const OPENER_WORDS = openerWordsJson;
 export const CHILD_WORDS = childwordsJson;

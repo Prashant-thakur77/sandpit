@@ -3,7 +3,7 @@
 // a standing order or a request to the grown-up. When unsure the result is a review, never a guess.
 // Source: the sorter spec. Patterns are data in data/sorter-rules.json and data/orders.json.
 import { line, reviewLabel } from './childwords.js';
-import { SORTER_EXAMPLES, SORTER_RULES } from './data.js';
+import { RANGES, SORTER_EXAMPLES, SORTER_RULES } from './data.js';
 import { COLOR_NAMES, SHAPES } from './game.js';
 import { matchOrder } from './orders.js';
 import { rulePath, targetId } from './rulepath.js';
@@ -102,10 +102,13 @@ export { normalise } from './text.js';
 
 /** True when the sentence holds a word from this game or from making games. */
 export function hasGameWord(n: string, ctx: Pick<SortCtx, 'game' | 'notebookWords'>): boolean {
-  const words = new Set<string>([...D.gameWords, ...SHAPES, ...COLOR_NAMES, ctx.game.hero.name, ...ctx.notebookWords]);
+  // A shape whose name is an everyday word ("moon", "house") counts only when this game holds one.
+  const everyday: readonly string[] = RANGES.everydayShapes;
+  const words = new Set<string>([...D.gameWords, ...SHAPES.filter((shape) => !everyday.includes(shape)), ...COLOR_NAMES, ctx.game.hero.name, ctx.game.hero.shape, ...ctx.notebookWords]);
   for (const t of ctx.game.things) {
     if (t.name) words.add(t.name);
     words.add(t.kind);
+    words.add(t.shape);
   }
   for (const w of words) if (hasWholeWord(n, w)) return true;
   return false;

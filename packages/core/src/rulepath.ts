@@ -1,16 +1,21 @@
 // The rule path: the sentence shapes children ask for most, turned into a JSON patch by plain code.
 // Source: the builder spec sections 4.1 and 4.2. The shapes, word lists, slots and
 // summaries are data in data/sentence-rules.json. Returns null when no shape matches, so the
-// sentence goes on to the quick path.
+// sentence goes on to the quick path. The shapes for weather, scenes, signs, timers, goals,
+// the pace of a game and sound are data in data/sentence-rules-more.json. A sentence with two
+// meanings gives a choice (a review), never a guess.
 import { errorText, line } from './childwords.js';
-import { RANGES, SENTENCE_RULES } from './data.js';
+import { RANGES, SENTENCE_RULES, SENTENCE_RULES_MORE } from './data.js';
 import { filterOk } from './filter.js';
 import { COLOR_NAMES, SHAPES, SPOKEN_COLORS, WORLD, checkGame, clamp, colorPartner, colorWord, toHex } from './game.js';
 import { applyPatch, sameGame } from './patch.js';
 import { NUMBER_PATTERN, capitalise, normalise, parseNumber, plainWords } from './text.js';
-import type { Game, JsonPatch, JsonPatchOp, Shape, Thing, ThingKind, ThingMove } from './types.js';
+import type { Game, GameMode, JsonPatch, JsonPatchOp, Shape, SoundName, Thing, ThingKind, ThingMove } from './types.js';
 
-export type RuleNote = 'at-limit' | 'no-room' | 'not-found' | 'needed' | 'full';
+export type RuleNote = 'at-limit' | 'no-room' | 'not-found' | 'needed' | 'full' | 'unclear';
+
+/** A choice for the child: the question and what each button says back. */
+export interface RuleReview { question: string; options: { label: string; say: string }[] }
 
 export interface RuleResult {
   /** 'R01' and so on; joined with '+' when a sentence held more than one part. */
@@ -30,6 +35,8 @@ export interface RuleResult {
   sentence: string;
   /** The `lastTarget` the sentence was read with. */
   lastTarget?: string;
+  /** Set when the sentence has more than one meaning. `note` is then 'unclear' and nothing is changed. */
+  review?: RuleReview;
 }
 
 export interface RuleCtx { lastTarget?: string }
@@ -46,6 +53,7 @@ interface Part {
   target?: string;
   note?: RuleNote;
   childText?: string;
+  review?: RuleReview;
 }
 
 type Target =
@@ -56,13 +64,23 @@ type Target =
   | { type: 'unknown'; word: string; known: boolean };
 
 interface ShapeRow { shape: string; example: string; summary?: string; looks?: boolean; alt?: string | null; sameAs?: string; note?: string; template?: string }
-interface NewThing { kind: string; shape: string; color: string; w: number; h: number; points?: number; where: string; letter: string; moves?: boolean; creature?: string }
+interface NewThing { kind: string; shape: string; color: string; w: number; h: number; points?: number; where: string; letter: string; moves?: boolean; creature?: string; updown?: boolean }
 
 const DATA = SENTENCE_RULES;
-const SHAPE_ROWS: Readonly<Record<string, ShapeRow>> = DATA.shapes;
-const NEW_THINGS: Readonly<Record<string, NewThing>> = DATA.newThings;
-const NOUNS: Readonly<Record<string, string[]>> = DATA.nouns;
-const KIND_WORDS: Readonly<Record<string, string[]>> = DATA.kindWords;
+const MORE = SENTENCE_RULES_MORE;
+const SHAPE_ROWS: Readonly<Record<string, ShapeRow>> = { ...DATA.shapes, ...(MORE.shapes as Record<string, ShapeRow>) };
+const NEW_THINGS: Readonly<Record<string, NewThing>> = { ...DATA.newThings, ...(MORE.newThings as Record<string, NewThing>) };
+const NOUNS: Readonly<Record<string, string[]>> = { ...DATA.nouns, ...MORE.nouns };
+const KIND_WORDS: Readonly<Record<string, string[]>> = { ...DATA.kindWords, ...MORE.kindWords };
+const MORE_NOUNS: ReadonlySet<string> = new Set(Object.keys(MORE.newThings));
+const COUNT_WORDS: Readonly<Record<string, number>> = MORE.countWords;
+const MISSPELT: Readonly<Record<string, string>> = MORE.misspellings;
+const SCENE_WORDS: Readonly<Record<string, string>> = MORE.sceneWords;
+const WEATHER_WORDS: Readonly<Record<string, string>> = MORE.weatherWords;
+const TUNE_WORDS: Readonly<Record<string, string>> = MORE.tuneWords;
+const SOUND_WORDS: Readonly<Record<string, string>> = MORE.soundWords;
+const TEXTS: Readonly<Record<string, string>> = MORE.texts;
+const byLength = (words: readonly string[]): string => [...words].sort((a, b) => b.length - a.length).join('|');
 const PLAIN: Readonly<Record<string, string>> = DATA.plainWords;
 const MODS = DATA.modifiers;
 const DEFAULT_MOVE: ThingMove = DATA.defaultMove;
@@ -74,6 +92,10 @@ const ADJ_WORDS = [...DATA.foeWords, ...DATA.friendWords, ...COLOR_WORDS];
 function expand(re: string): RegExp {
   const holes: Record<string, string> = {
     ...DATA.placeholders,
+    ...MORE.placeholders,
+    SCENE: byLength(Object.keys(SCENE_WORDS)),
+    TUNE: byLength(Object.keys(TUNE_WORDS)),
+    SOUNDWORD: byLength(Object.keys(SOUND_WORDS)),
     N: NUMBER_PATTERN,
     COLOR: COLOR_WORDS.join('|'),
     SHAPE: SHAPES.filter((s) => s !== 'drawing').join('|'),
@@ -85,7 +107,9 @@ function expand(re: string): RegExp {
   return new RegExp(out, 'u');
 }
 
-const PATTERNS = DATA.patterns.map((p) => ({ do: p.do, raw: (p as { raw?: boolean }).raw === true, re: expand(p.re) }));
+// The newer shapes are tried first: they are narrower, and each one that does not fit hands on.
+const PATTERNS = [...MORE.patterns, ...DATA.patterns].map((p) => ({ do: p.do, raw: (p as { raw?: boolean }).raw === true, re: expand(p.re) }));
+const LEAD_INS = MORE.leadIns.map((l) => ({ re: new RegExp(l.re, 'u'), to: l.to }));
 
 /** The shape ids and their examples, for tests and the proof page. */
 export const RULE_SHAPES: readonly { id: string; shape: string; example: string }[] =
@@ -110,7 +134,7 @@ const LOTS_OF_RE = /\b(?:a lot of|lots of|loads of|tons of)\b/gu;
 /** Takes the "how much" words out of a sentence and says what they were. */
 function takeModifier(n: string): { text: string; mod: Mod } {
   const mod: Mod = { level: 'none', max: false, factor: null, said: false };
-  let text = n.replace(LOTS_OF_RE, 'some');
+  let text = n.replace(LOTS_OF_RE, 'many');
   const max = MAX_RE.exec(text);
   if (max) {
     text = text.replace(MAX_RE, max[1] ?? '');
@@ -189,7 +213,8 @@ function isKnownNoun(word: string): boolean {
 
 function resolve(phrase: string, game: Game, ctx: RuleCtx): Target {
   const word = phrase.replace(/^(the|my) /u, '').trim();
-  if (word === 'it' || word === 'him' || word === 'her' || word === 'them') {
+  if (MORE.heroWords.includes(word) || MORE.heroWords.includes(phrase.trim())) return { type: 'hero' };
+  if (word === 'it' || word === 'him' || word === 'her' || word === 'them' || Object.hasOwn(MORE.pronouns, word)) {
     const last = ctx.lastTarget;
     if (last !== undefined && last !== 'hero') {
       const i = game.things.findIndex((t) => t.id === last);
@@ -212,7 +237,7 @@ function resolve(phrase: string, game: Game, ctx: RuleCtx): Target {
 
 function thingWord(t: Thing | undefined): string {
   if (!t) return 'thing';
-  return t.name?.toLowerCase() ?? (t.kind === 'decor' ? t.shape : t.kind === 'enemy' ? 'baddie' : t.kind);
+  return t.name?.toLowerCase() ?? (t.kind === 'decor' ? t.shape : t.kind === 'enemy' ? 'baddie' : t.kind === 'pit' ? 'hole' : t.kind === 'bouncer' ? 'ball' : t.kind);
 }
 
 function thingLabel(game: Game, idx: number[], word: string): { Name: string; is: string; moves: string; stays: string } {
@@ -265,8 +290,14 @@ function cutRange(t: { x: number; y: number; w: number; h: number }, move: Thing
 export function freeSlots(game: Game, where: string, w: number, h: number, floats: boolean, fromEnd = false): { x: number; y: number }[] {
   const s = DATA.slots;
   let slots: { x: number; y: number }[];
+  const pairs = (list: readonly (readonly number[])[]): { x: number; y: number }[] => list.map(([x, y]) => ({ x: x ?? 0, y: y ?? 0 }));
   if (where === 'platform') slots = s.platform.map(([x, y]) => ({ x: x ?? 0, y: y ?? 0 }));
   else if (where === 'sky') slots = s.sky.map(([x, y]) => ({ x: x ?? 0, y: y ?? 0 }));
+  else if (where === 'drop') slots = pairs(MORE.slots.drop);
+  else if (where === 'high') slots = pairs(MORE.slots.high);
+  else if (where === 'ball') slots = pairs(MORE.slots.ball);
+  else if (where === 'pit') slots = s.ground.map((x) => ({ x, y: WORLD.groundY }));
+  else if (where === 'runner') slots = MORE.slots.runner.map((x) => ({ x, y: WORLD.groundY - h - (floats ? s.coinFloat : 0) }));
   else {
     const xs = fromEnd ? [...s.ground].sort((a, b) => b - a) : s.ground;
     slots = xs.map((x) => ({ x, y: WORLD.groundY - h - (floats ? s.coinFloat : 0) }));
@@ -274,7 +305,7 @@ export function freeSlots(game: Game, where: string, w: number, h: number, float
   const hero = { x: game.hero.x, y: game.hero.y, w: game.hero.size, h: game.hero.size };
   return slots.filter((p) => {
     const grown = { x: p.x - s.margin, y: p.y - s.margin, w: w + 2 * s.margin, h: h + 2 * s.margin };
-    return p.x + w <= WORLD.width && p.y >= 0 && !boxOverlap(grown, hero) && !game.things.some((t) => boxOverlap(grown, t));
+    return p.x + w <= WORLD.width && p.y >= 0 && p.y + h <= WORLD.height && !boxOverlap(grown, hero) && !game.things.some((t) => boxOverlap(grown, t));
   });
 }
 
@@ -304,8 +335,14 @@ function strength(c: Call, word = ''): Mod | null {
  * Cuts a name or a message out of the sentence as it was said, so capital letters are kept.
  * `count` is how many normalised words the name holds. Empty when the filter refuses the raw words.
  */
-function saidWords(original: string, count: number): string {
+function saidWords(original: string, count: number, skip = 0): string {
   const tokens = original.trim().replace(/[ ,]*\bplease[.!?]*$/iu, '').replace(/[.!?,;:"\u201c\u201d]+$/u, '').split(/\s+/u);
+  // `skip` words at the end are not part of the name ("say well done when I win").
+  let drop = skip;
+  while (drop > 0 && tokens.length > 0) {
+    const token = tokens.pop() ?? '';
+    drop -= Math.max(1, plainWords(normalise(token)).split(' ').filter((w) => w !== '').length);
+  }
   const taken: string[] = [];
   let need = count;
   for (let i = tokens.length - 1; i >= 0 && need > 0; i -= 1) {
@@ -349,19 +386,31 @@ function defaultMoveFor(t: Thing): ThingMove {
 }
 
 function newThing(game: Game, noun: string, adjs: string[], extra: string, skip: number, alt: boolean): { thing: Thing; kindWord: string } | 'no-room' | 'full' | null {
-  const base = NEW_THINGS[noun];
+  const mode = game.mode;
+  const modeKinds: Readonly<Record<string, Record<string, string>>> = MORE.modeKinds;
+  const swap = mode ? modeKinds[mode]?.[noun] : undefined;
+  // In a bounce game "a ball" is the ball you bounce.
+  const base = swap === 'bouncer' ? NEW_THINGS.bouncer : NEW_THINGS[noun];
   if (!base) return null;
   if (game.things.length >= RANGES.things.max) return 'full';
   const foe = adjs.some((a) => DATA.foeWords.includes(a));
   const friend = adjs.some((a) => DATA.friendWords.includes(a));
   let kind = base.kind as ThingKind;
   let letter = base.letter;
+  if (swap === 'enemy') { kind = 'enemy'; letter = 'b'; }
+  // In a bounce game the stars are what the ball hits for points.
+  if (swap === 'coin') { kind = 'coin'; letter = 'c'; }
   let w = base.w;
   let h = base.h;
   if (base.creature === 'friend' && foe) { kind = 'enemy'; letter = 'b'; w = 32; h = 32; }
   if (base.creature === 'foe' && friend) { kind = 'decor'; letter = 'd'; if (base.shape !== 'dragon') { w = 40; h = 40; } }
   const colourAdj = adjs.map((a) => colorWord(a)).find((a) => a !== null && a !== undefined);
-  const slots = freeSlots(game, base.where, w, h, kind === 'coin', extra === 'at the end');
+  let where = base.where;
+  const drops = kind === 'coin' || kind === 'enemy' || kind === 'spike';
+  if (mode === 'runner' && where === 'ground') where = 'runner';
+  else if (mode === 'catcher' && drops) where = 'drop';
+  else if (mode === 'bounce' && kind === 'coin') where = 'high';
+  const slots = freeSlots(game, where, w, h, kind === 'coin', extra === 'at the end');
   const spot = slots[Math.min(skip, Math.max(0, slots.length - 1))];
   if (!spot || (skip > 0 && slots.length <= skip)) return 'no-room';
   const thing: Thing = {
@@ -372,15 +421,21 @@ function newThing(game: Game, noun: string, adjs: string[], extra: string, skip:
     color: colourAdj ?? base.color,
     x: spot.x, y: spot.y, w, h,
   };
-  if (kind === 'enemy' || extra.startsWith('that')) {
-    thing.move = alt && kind === 'enemy' ? cutRange(thing, { dx: 0, dy: -1, range: DEFAULT_MOVE.range, speed: DEFAULT_MOVE.speed }) : defaultMoveFor(thing);
+  // In a runner the world carries things along and in a catcher they fall, so a baddie there needs no walk of its own.
+  const walks = kind === 'enemy' && mode !== 'runner' && mode !== 'catcher';
+  const upDown = base.updown === true || extra.includes('up and down');
+  if (kind !== 'pit' && kind !== 'bouncer' && (walks || extra.startsWith('that') || base.updown === true)) {
+    thing.move = upDown || (alt && kind === 'enemy') ? cutRange(thing, { dx: 0, dy: -1, range: DEFAULT_MOVE.range, speed: DEFAULT_MOVE.speed }) : defaultMoveFor(thing);
+    if (thing.move.range <= 0) delete thing.move;
   }
   if (base.points !== undefined && kind === 'coin') thing.points = base.points;
-  const kindWord = kind === 'enemy' && !base.creature ? 'baddie' : base.creature || kind === 'decor' ? base.shape : kind;
+  else if (swap === 'coin') thing.points = RANGES.things.points.default;
+  const newer = MORE_NOUNS.has(noun) || swap !== undefined;
+  const kindWord = swap === 'bouncer' ? 'ball' : newer ? (noun === 'pit' ? 'hole' : noun) : kind === 'enemy' && !base.creature ? 'baddie' : base.creature || kind === 'decor' ? base.shape : kind;
   return { thing, kindWord };
 }
 
-const ADD_IDS: Readonly<Record<string, string>> = { coin: 'R28', platform: 'R30', enemy: 'R31', spike: 'R34', flag: 'R37', tree: 'R35', cloud: 'R36', star: 'R36', bird: 'R36' };
+const ADD_IDS: Readonly<Record<string, string>> = { coin: 'R28', platform: 'R30', enemy: 'R31', spike: 'R34', flag: 'R37', tree: 'R35', cloud: 'R36', star: 'R36', bird: 'R36', ...MORE.addIds };
 
 const HANDLERS: Readonly<Record<string, Handler>> = {
   'name-game': (c) => {
@@ -487,14 +542,15 @@ const HANDLERS: Readonly<Record<string, Handler>> = {
   },
 
   time: (c) => {
-    if (c.game.rules.win !== 'survive') return null;
+    if (c.game.rules.win !== 'survive') return timerBy(c);
     const mod = strength(c);
     if (!mod) return null;
     const r = RANGES.rules.seconds;
     const now = c.game.rules.seconds ?? r.default;
-    const n = scale(now, c.g.dir !== 'shorter', mod, r.min, r.max);
+    const down = c.g.dir === 'shorter' || c.g.dir === 'less';
+    const n = scale(now, !down, mod, r.min, r.max);
     const op: JsonPatchOp = { op: c.game.rules.seconds === undefined ? 'add' : 'replace', path: '/rules/seconds', value: n };
-    return done('R57', c.game, [op], { n }, undefined, { word: c.g.dir === 'shorter' ? 'short' : 'long', who: 'The game' });
+    return done('R57', c.game, [op], { n }, undefined, { word: down ? 'short' : 'long', who: 'The game' });
   },
 
   night: (c) => {
@@ -538,8 +594,10 @@ const HANDLERS: Readonly<Record<string, Handler>> = {
 
   'lives-n': (c) => {
     if (c.opts.alt) return null;
-    const t = resolve(c.g.t ?? '', c.game, c.ctx);
-    if (t.type !== 'hero') return notFound('R25', t, c.game);
+    if (c.g.t !== undefined) {
+      const t = resolve(c.g.t, c.game, c.ctx);
+      if (t.type !== 'hero') return notFound('R25', t, c.game);
+    }
     const n = parseNumber(c.g.n ?? '');
     if (n === null) return null;
     const lives = clamp(n, RANGES.hero.lives.min, RANGES.hero.lives.max);
@@ -604,7 +662,10 @@ const HANDLERS: Readonly<Record<string, Handler>> = {
     if (t.type !== 'things') return notFound('R20', t, c.game);
     const label = thingLabel(c.game, t.idx, t.word);
     const patch = t.idx.map((i) => replace(`/things/${i}/shape`, shape));
-    return done('R20', c.game, patch, { ...label, word: shape }, c.game.things[t.idx[0] ?? 0]?.id, { word: shape, text: line('already-like-that') });
+    const turned = done('R20', c.game, patch, { ...label, word: shape }, c.game.things[t.idx[0] ?? 0]?.id, { word: shape, text: line('already-like-that') });
+    // More than one: "The coins are gems now."
+    if (t.idx.length > 1 && turned.note === undefined) turned.summary = `${label.Name} are ${NOUNS[shape]?.[0] ?? `${shape}s`} now.`;
+    return turned;
   },
 
   stop: (c) => {
@@ -727,11 +788,11 @@ const HANDLERS: Readonly<Record<string, Handler>> = {
     const noun = Object.entries(NOUNS).find(([, words]) => words.includes(c.g.noun ?? ''))?.[0];
     if (noun === undefined) return null;
     const plural = (c.g.noun ?? '').endsWith('s');
+    if (noun === 'sign') return reviewPart('sign', c.game);
     let n = 1;
-    if (count === 'some') n = 3;
-    else if (count === 'more') n = 2;
+    if (count !== undefined && Object.hasOwn(COUNT_WORDS, count)) n = COUNT_WORDS[count] ?? 1;
     else if (count !== undefined && !['a', 'an', 'another', 'one more'].includes(count)) {
-      const parsed = parseNumber(count);
+      const parsed = parseNumber(count.replace(/ more$/u, ''));
       if (parsed === null || parsed < 1 || parsed > 20) return null;
       n = parsed;
     }
@@ -757,8 +818,19 @@ const HANDLERS: Readonly<Record<string, Handler>> = {
     }
     const base = NEW_THINGS[noun];
     const friendly = adjs.some((a) => DATA.friendWords.includes(a));
-    const id = patch.length > 1 ? 'R29' : base?.creature ? (friendly ? 'R33' : 'R32') : ADD_IDS[noun] ?? 'R32';
-    return { ruleId: id, patch, summary: summaryOf(id, { kind: kindWord, n: patch.length }), looks: false, ...(firstId !== undefined ? { target: firstId } : {}) };
+    const first = patch[0]?.value as Thing | undefined;
+    const newer = MORE_NOUNS.has(noun) || kindWord !== noun;
+    const id = patch.length > 1 ? 'R29'
+      : first?.kind === 'bouncer' ? 'R65'
+      : first?.move !== undefined && first.kind === 'platform' ? 'R64'
+      : MORE_NOUNS.has(noun) ? ADD_IDS[noun] ?? 'R62'
+      : base?.creature ? (friendly ? 'R33' : 'R32') : ADD_IDS[noun] ?? 'R32';
+    // The newer nouns keep their own plural ("snowmen", "bunnies").
+    const many = MORE_NOUNS.has(noun) && kindWord !== 'ball' ? (NOUNS[noun]?.[0] ?? `${kindWord}s`) : `${kindWord}s`;
+    const summary = patch.length > 1 && newer
+      ? fill((SHAPE_ROWS.R29?.summary ?? '').replace('{kind}s', '{many}'), { many, n: patch.length })
+      : summaryOf(id, { kind: kindWord, n: patch.length });
+    return { ruleId: id, patch, summary, looks: false, ...(firstId !== undefined ? { target: firstId } : {}) };
   },
 };
 
@@ -825,9 +897,383 @@ function nudge(c: Call, dir: string): Part | null {
   return done('R47', c.game, patch, { ...label, word: dir }, c.game.things[t.idx[0] ?? 0]?.id, { word: PLAIN[dir] ?? dir, who: label.Name });
 }
 
+// ---- weather, scenes, signs, timers, goals, pace and sound --------------------------------------
+
+/** A choice instead of a guess. The words and the buttons come from the data file. */
+function reviewPart(key: keyof typeof MORE.reviews, game: Game, vars: Record<string, string> = {}): Part {
+  const row = MORE.reviews[key];
+  const all = { Name: game.hero.name, name: game.hero.name.toLowerCase(), ...vars };
+  const review: RuleReview = {
+    question: fill(row.question, all),
+    options: row.options.map((o) => ({ label: fill(o.label, all), say: fill(o.say, all) })),
+  };
+  const says = review.options.map((o) => `"${o.say}"`);
+  const list = says.length > 1 ? `${says.slice(0, -1).join(', ')} ${TEXTS.or} ${says[says.length - 1] ?? ''}` : says.join('');
+  return { ruleId: 'R84', patch: [], summary: '', looks: false, note: 'unclear', childText: `${review.question} ${TEXTS.say} ${list}.`, review };
+}
+
+function textNote(ruleId: string, key: string, game: Game, vars: Record<string, string | number> = {}): Part {
+  return note(ruleId, 'at-limit', '', game, undefined, fill(TEXTS[key] ?? line('already-like-that'), vars));
+}
+
+/** An optional setting is added when it is not there yet and replaced when it is. */
+function put(path: string, has: boolean, value: unknown): JsonPatchOp {
+  return { op: has ? 'replace' : 'add', path, value };
+}
+
+const already = (): { word: string; text: string } => ({ word: 'that', text: line('already-like-that') });
+
+interface AudioSet { on?: boolean; music?: boolean; tune?: string; pitch?: Record<string, number> }
+
+function audioOps(game: Game, set: AudioSet): JsonPatch {
+  const audio = game.audio;
+  if (!audio) return [{ op: 'add', path: '/audio', value: set }];
+  const ops: JsonPatch = [];
+  if (set.on !== undefined) ops.push(put('/audio/on', audio.on !== undefined, set.on));
+  if (set.music !== undefined) ops.push(put('/audio/music', audio.music !== undefined, set.music));
+  if (set.tune !== undefined) ops.push(put('/audio/tune', audio.tune !== undefined, set.tune));
+  if (set.pitch) {
+    if (!audio.pitch) ops.push({ op: 'add', path: '/audio/pitch', value: set.pitch });
+    else for (const [name, value] of Object.entries(set.pitch)) ops.push(put(`/audio/pitch/${name}`, audio.pitch[name as SoundName] !== undefined, value));
+  }
+  return ops;
+}
+
+const soundIsOn = (game: Game): boolean => game.audio?.on !== false;
+const musicIsOn = (game: Game): boolean => soundIsOn(game) && game.audio?.music === true;
+
+function soundSwitch(c: Call, on: boolean): Part | null {
+  if (c.opts.alt) return null;
+  if (soundIsOn(c.game) === on) return textNote('R80', 'already', c.game);
+  return done('R80', c.game, audioOps(c.game, { on }), { word: on ? 'The sound is on now.' : 'The sound is off now.' }, undefined, already());
+}
+
+function musicSwitch(c: Call, on: boolean): Part | null {
+  if (c.opts.alt) return null;
+  if (musicIsOn(c.game) === on) return textNote('R81', 'already', c.game);
+  // Music needs the sound to be on.
+  const set: AudioSet = on ? { ...(soundIsOn(c.game) ? {} : { on: true }), music: true } : { music: false };
+  return done('R81', c.game, audioOps(c.game, set), { word: on ? 'The music is on now.' : 'The music is off now.' }, undefined, already());
+}
+
+function pitchBy(c: Call, names: SoundName[], who: string): Part | null {
+  const word = c.g.dir ?? '';
+  const up = MORE.pitchWords.up.includes(word);
+  const mod = strength(c);
+  if (!mod) return null;
+  const r = RANGES.audio.pitch;
+  const f = mod.max ? null : mod.factor ?? (up ? MODS[mod.level].up : MODS[mod.level].down);
+  const pitch: Record<string, number> = {};
+  let changed = false;
+  for (const name of names) {
+    const now = c.game.audio?.pitch?.[name] ?? r.default;
+    const next = f === null ? (up ? r.max : r.min) : clamp(Math.round(now * f * 100) / 100, r.min, r.max);
+    if (next !== now) changed = true;
+    pitch[name] = next;
+  }
+  if (!changed) return note('R83', 'at-limit', up ? 'high' : 'low', c.game, who);
+  return done('R83', c.game, audioOps(c.game, { pitch }), { Name: who, word: up ? (names.length > 1 ? 'are higher' : 'is higher') : (names.length > 1 ? 'are lower' : 'is lower') }, undefined, { word: up ? 'high' : 'low', who });
+}
+
+function paceBy(c: Call, word: string): Part | null {
+  const mode = c.game.mode;
+  if (!mode) return null;
+  const mod = strength(c, word);
+  if (!mod) return null;
+  const up = isUp(word);
+  const r = RANGES.world.pace;
+  const now = c.game.world.pace ?? r[mode];
+  const pace = scale(now, up, mod, r.min, r.max);
+  if (pace === now) return note('R78', 'at-limit', up ? 'fast' : 'slow', c.game, 'The game');
+  return done('R78', c.game, [put('/world/pace', c.game.world.pace !== undefined, pace)], { word: up ? 'faster' : 'slower' }, undefined, { word: up ? 'fast' : 'slow', who: 'The game' });
+}
+
+function timerBy(c: Call): Part | null {
+  const now = c.game.rules.timer;
+  if (now === undefined) return null;
+  const mod = strength(c);
+  if (!mod) return null;
+  const down = c.g.dir === 'shorter' || c.g.dir === 'less';
+  const r = RANGES.rules.timer;
+  const n = scale(now, !down, mod, r.min, r.max);
+  return done('R74', c.game, [replace('/rules/timer', n)], { n }, undefined, { word: down ? 'short' : 'long', who: 'The timer' });
+}
+
+function gravityBy(c: Call, word: string): Part | null {
+  const words = MORE.gravityWords;
+  const r = RANGES.world.gravity;
+  if (words.none.includes(word)) {
+    return done('R27', c.game, [replace('/world/gravity', r.min)], { word: 'slower' }, undefined, { word: 'floaty', who: 'The game' });
+  }
+  const up = words.up.includes(word);
+  if (!up && !words.down.includes(word)) return null;
+  const mod = strength(c);
+  if (!mod) return null;
+  return done('R27', c.game, [replace('/world/gravity', scale(c.game.world.gravity, up, mod, r.min, r.max))], { word: up ? 'faster' : 'slower' }, undefined, { word: up ? 'heavy' : 'floaty', who: 'The game' });
+}
+
+function message(c: Call, which: 'win' | 'lose', skip: number): Part | null {
+  const words = saidWords(c.original, countWords(c.g.name ?? ''), skip);
+  if (!goodName(words, RANGES.text.max)) return null;
+  const id = which === 'win' ? 'R53' : 'R54';
+  return done(id, c.game, [replace(`/text/${which}`, words)], { New: words }, undefined, { word: 'said', text: line('already-like-that') });
+}
+
+/** Takes things away, unless the game is won with them. */
+function takeAway(c: Call, id: string, idx: number[], word: string, vars: Record<string, string | number>): Part {
+  const gone = new Set(idx);
+  const left = c.game.things.filter((_, i) => !gone.has(i));
+  const win = c.game.rules.win;
+  if (win === 'reach-flag' && !left.some((x) => x.kind === 'flag')) return note('R40', 'needed', 'flag', c.game);
+  if (win === 'collect-all' && !left.some((x) => x.kind === 'coin')) return note('R40', 'needed', 'coin', c.game);
+  const patch: JsonPatch = [...idx].sort((a, b) => b - a).map((i) => ({ op: 'remove', path: `/things/${i}` }));
+  return { ruleId: id, patch, summary: summaryOf(id, { word, ...vars }), looks: false };
+}
+
+function nounOf(word: string): string | undefined {
+  const forms = singular(word);
+  return Object.entries(NOUNS).find(([, words]) => forms.some((f) => words.includes(f)))?.[0];
+}
+
+/** "... says hi and make it rain" is two changes, not a long message: the sentence is read in parts instead. */
+const SECOND_CHANGE = / (?:and|then) (?:make|add|put|turn|give|change|set|remove|play|stop|let|call|paint|move) /u;
+
+const MORE_HANDLERS: Readonly<Record<string, Handler>> = {
+  'sign-add': (c) => {
+    if (c.opts.alt || SECOND_CHANGE.test(` ${c.g.name ?? ''} `)) return null;
+    const words = saidWords(c.original, countWords(c.g.name ?? ''));
+    if (!goodName(words, RANGES.things.textMax)) return null;
+    const made = newThing(c.game, 'sign', [], '', 0, false);
+    if (made === null) return null;
+    if (made === 'no-room' || made === 'full') return note('R67', made, 'sign', c.game);
+    made.thing.text = words;
+    return { ruleId: 'R67', patch: [{ op: 'add', path: '/things/-', value: made.thing }], summary: summaryOf('R67', { New: words }), looks: looksOf('R67'), target: made.thing.id };
+  },
+
+  'sign-say': (c) => {
+    if (c.opts.alt || SECOND_CHANGE.test(` ${c.g.name ?? ''} `)) return null;
+    const words = saidWords(c.original, countWords(c.g.name ?? ''));
+    if (!goodName(words, RANGES.things.textMax)) return null;
+    const signs = c.game.things.map((t, i) => ({ t, i })).filter((e) => e.t.shape === 'sign');
+    if (signs.length === 0) return textNote('R68', 'no-sign', c.game);
+    const one = signs.length === 1 ? signs[0] : signs.find((e) => e.t.id === c.ctx.lastTarget);
+    if (!one) return { ...textNote('R68', 'many-signs', c.game), note: 'unclear' };
+    return done('R68', c.game, [put(`/things/${one.i}/text`, one.t.text !== undefined, words)], { New: words }, one.t.id, already());
+  },
+
+  'sign-ask': (c) => reviewPart('sign', c.game),
+  'say-win-tail': (c) => message(c, 'win', 3),
+  'say-lose-tail': (c) => message(c, 'lose', 3),
+
+  weather: (c) => {
+    if (c.opts.alt) return null;
+    const kind = WEATHER_WORDS[c.g.w ?? ''];
+    if (kind === undefined) return null;
+    const look = (MORE.weatherLook as Record<string, { word: string; sky?: string }>)[kind];
+    const patch: JsonPatch = [put('/world/weather', c.game.world.weather !== undefined, kind)];
+    if (look?.sky !== undefined) patch.push(replace('/world/sky', look.sky));
+    return done('R66', c.game, patch, { word: look?.word ?? kind }, undefined, already());
+  },
+
+  'weather-snowy': (c) => reviewPart('snowy', c.game),
+  'weather-ask': (c) => reviewPart('weather', c.game),
+
+  'weather-off': (c) => {
+    if (c.opts.alt) return null;
+    if (c.game.world.weather === undefined) return textNote('R69', 'already', c.game);
+    return { ruleId: 'R69', patch: [{ op: 'remove', path: '/world/weather' }], summary: summaryOf('R69', {}), looks: looksOf('R69') };
+  },
+
+  scene: (c) => {
+    if (c.opts.alt) return null;
+    const scene = SCENE_WORDS[c.g.scene ?? ''];
+    if (scene === undefined) return null;
+    const look = (MORE.sceneLook as Record<string, { sky: string; ground: string; word: string }>)[scene];
+    if (!look) return null;
+    const patch: JsonPatch = [put('/world/scene', c.game.world.scene !== undefined, scene), replace('/world/sky', look.sky), replace('/world/ground', look.ground)];
+    return done('R70', c.game, patch, { word: look.word }, undefined, already());
+  },
+
+  'scene-off': (c) => {
+    if (c.opts.alt) return null;
+    if (c.game.world.scene === undefined) return textNote('R71', 'already', c.game);
+    return { ruleId: 'R71', patch: [{ op: 'remove', path: '/world/scene' }], summary: summaryOf('R71', {}), looks: looksOf('R71') };
+  },
+
+  'scene-ask': (c) => reviewPart('scene', c.game),
+
+  'timer-set': (c) => {
+    if (c.opts.alt) return null;
+    const said = parseNumber(c.g.n ?? '');
+    if (said === null) return null;
+    if (c.game.rules.win === 'survive') return textNote('R72', 'survive-timer', c.game);
+    const r = RANGES.rules.timer;
+    const n = clamp((c.g.unit ?? '').startsWith('m') ? said * 60 : said, r.min, r.max);
+    return done('R72', c.game, [put('/rules/timer', c.game.rules.timer !== undefined, n)], { n }, undefined, already());
+  },
+
+  'timer-ask': (c) => (c.game.rules.win === 'survive' ? textNote('R72', 'survive-timer', c.game) : reviewPart('timer', c.game)),
+
+  'timer-off': (c) => {
+    if (c.opts.alt) return null;
+    if (c.game.rules.timer === undefined) return textNote('R73', 'no-timer', c.game);
+    return { ruleId: 'R73', patch: [{ op: 'remove', path: '/rules/timer' }], summary: summaryOf('R73', {}), looks: false };
+  },
+
+  'gravity-word': (c) => gravityBy(c, c.g.gw ?? ''),
+
+  fall: (c) => {
+    const word = c.g.gw ?? '';
+    // In a catcher "things fall faster" is the pace of the game.
+    if (c.game.mode === 'catcher') return paceBy(c, word.replace(/ly$/u, ''));
+    if (c.g.t !== undefined) {
+      const t = resolve(c.g.t, c.game, c.ctx);
+      if (t.type !== 'hero') return notFound('R27', t, c.game);
+    }
+    return gravityBy(c, word);
+  },
+
+  pace: (c) => paceBy(c, c.g.dir ?? ''),
+  'pace-ball': (c) => (c.game.mode === 'bounce' ? paceBy(c, c.g.dir ?? '') : null),
+
+  'pace-or-hero': (c) => {
+    // In a runner, a catcher or a bounce game "it" may be the hero or the game itself.
+    if (!c.game.mode || c.ctx.lastTarget !== undefined || c.opts.alt) return null;
+    return reviewPart('speed', c.game, { dir: isUp(c.g.dir ?? '') ? 'faster' : 'slower' });
+  },
+
+  'grow-off': (c) => {
+    if (!c.game.mode || c.opts.alt) return null;
+    return done('R79', c.game, [put('/world/grow', c.game.world.grow !== undefined, 0)], { word: 'The game keeps one speed now.' }, undefined, already());
+  },
+
+  grow: (c) => {
+    const mode = c.game.mode;
+    if (!mode || c.opts.alt) return null;
+    const up = ['faster', 'quicker', 'more'].includes(c.g.dir ?? '');
+    const r = RANGES.world.grow;
+    const now = c.game.world.grow ?? MORE.growDefault[mode];
+    const next = clamp(up ? Math.max(1, now * 2) : Math.floor(now / 2), r.min, r.max);
+    return done('R79', c.game, [put('/world/grow', c.game.world.grow !== undefined, next)], { word: up ? 'The game speeds up more now.' : 'The game speeds up less now.' }, undefined, { word: up ? 'fast' : 'slow', who: 'The game' });
+  },
+
+  'win-score': (c) => {
+    if (c.opts.alt) return null;
+    const said = parseNumber(c.g.n ?? '');
+    if (said === null) return null;
+    const r = RANGES.rules.goal;
+    const n = clamp(said, r.min, r.max);
+    if (!c.game.mode) {
+      // In a run and jump game the coins are all the points there are.
+      const sum = c.game.things.reduce((total, t) => total + (t.kind === 'coin' ? t.points ?? 1 : 0), 0);
+      if (sum < n) return textNote('R75', 'few-points', c.game, { sum });
+    }
+    const patch: JsonPatch = [replace('/rules/win', 'score'), put('/rules/goal', c.game.rules.goal !== undefined, n)];
+    return done('R75', c.game, patch, { n }, undefined, { word: 'win', text: line('already-how-you-win') });
+  },
+
+  'count-set': (c) => {
+    if (c.opts.alt) return null;
+    const n = parseNumber(c.g.n ?? '');
+    if (n === null || n > 20) return null;
+    const t = resolve(c.g.t ?? '', c.game, c.ctx);
+    if (t.type !== 'things') {
+      // None yet: "only 2 ghosts" adds two.
+      const noun = nounOf(c.g.t ?? '');
+      if (t.type !== 'unknown' || noun === undefined || n === 0) return notFound('R76', t, c.game);
+      return HANDLERS.add?.({ ...c, g: { verb: 'add', count: String(n), noun: n === 1 ? (NOUNS[noun]?.[1] ?? noun) : (NOUNS[noun]?.[0] ?? noun) } }) ?? null;
+    }
+    const have = t.idx.length;
+    const vars = { n, are: n === 1 ? 'is' : 'are' };
+    if (n === have) return textNote('R76', 'already', c.game);
+    if (n < have) return takeAway(c, 'R76', t.idx.slice(n), t.word, vars);
+    const noun = nounOf(t.word);
+    if (noun === undefined) return null;
+    let g = c.game;
+    const patch: JsonPatch = [];
+    for (let i = have; i < n; i += 1) {
+      const made = newThing(g, noun, [], '', 0, false);
+      if (made === null) return null;
+      if (made === 'no-room' || made === 'full') {
+        if (patch.length === 0) return note('R76', made, noun, c.game);
+        break;
+      }
+      const op: JsonPatchOp = { op: 'add', path: '/things/-', value: made.thing };
+      patch.push(op);
+      g = applyPatch(g, [op]);
+    }
+    const now = have + patch.length;
+    return { ruleId: 'R76', patch, summary: summaryOf('R76', { word: t.word, n: now, are: now === 1 ? 'is' : 'are' }), looks: false };
+  },
+
+  fewer: (c) => {
+    if (c.opts.alt) return null;
+    const t = resolve(c.g.t ?? '', c.game, c.ctx);
+    if (t.type !== 'things') return notFound('R77', t, c.game);
+    return takeAway(c, 'R77', t.idx.slice(-1), t.word, {});
+  },
+
+  'add-moving': (c) => HANDLERS.add?.({ ...c, g: { ...c.g, verb: c.g.verb ?? 'add', extra: ' that moves' } }) ?? null,
+
+  'sound-off': (c) => soundSwitch(c, false),
+  'sound-on': (c) => soundSwitch(c, true),
+  'sound-switch': (c) => soundSwitch(c, c.g.on !== 'off'),
+  'music-on': (c) => musicSwitch(c, true),
+  'music-off': (c) => musicSwitch(c, false),
+  'music-switch': (c) => musicSwitch(c, c.g.on !== 'off'),
+
+  tune: (c) => {
+    if (c.opts.alt) return null;
+    const tune = TUNE_WORDS[c.g.tune ?? ''];
+    if (tune === undefined) return null;
+    if (musicIsOn(c.game) && (c.game.audio?.tune ?? 'happy') === tune) return textNote('R82', 'already', c.game);
+    const set: AudioSet = { ...(soundIsOn(c.game) ? {} : { on: true }), music: true, tune };
+    return done('R82', c.game, audioOps(c.game, set), { word: tune }, undefined, already());
+  },
+
+  'tune-ask': (c) => reviewPart('tune', c.game),
+
+  pitch: (c) => {
+    const name = SOUND_WORDS[c.g.s ?? ''] as SoundName | undefined;
+    if (name === undefined) return null;
+    return pitchBy(c, [name], `The ${name} sound`);
+  },
+
+  'pitch-all': (c) => pitchBy(c, RANGES.sounds as SoundName[], 'The sounds'),
+};
+
 // ---- reading a sentence ----------------------------------------------------------------------
 
 function tryPart(n: string, original: string, game: Game, ctx: RuleCtx, opts: Opts): Part | null {
+  const fixed = respell(n, game);
+  const direct = tryShapes(fixed, original, game, ctx, opts);
+  if (direct) return direct;
+  // "I want the cat to be bigger" and "can it snow" are read as "make ...".
+  const said = plainWords(fixed);
+  for (const lead of LEAD_INS) {
+    if (!lead.re.test(said)) continue;
+    let again = said.replace(lead.re, lead.to);
+    for (const fix of MORE.leadFix) again = again.replace(new RegExp(fix.re, 'u'), (_whole, word: string) => (fix.to as Record<string, string>)[word] ?? _whole);
+    if (again === said) continue;
+    const part = tryShapes(again, original, game, ctx, opts);
+    if (part) return part;
+  }
+  return null;
+}
+
+/** Common misspellings of the nouns, put right. A word that names something in this game is left alone. */
+function respell(n: string, game: Game): string {
+  const names = new Set<string>();
+  for (const name of [game.hero.name, ...game.things.map((t) => t.name ?? '')]) for (const w of name.toLowerCase().split(' ')) names.add(w);
+  return n.split(' ').map((word) => {
+    if (names.has(word)) return word;
+    if (Object.hasOwn(MISSPELT, word)) return MISSPELT[word] ?? word;
+    if (word.endsWith('s') && Object.hasOwn(MISSPELT, word.slice(0, -1))) return `${MISSPELT[word.slice(0, -1)] ?? ''}s`;
+    return word;
+  }).join(' ');
+}
+
+function tryShapes(n: string, original: string, game: Game, ctx: RuleCtx, opts: Opts): Part | null {
   const plain = plainWords(n);
   const { text, mod } = takeModifier(plain);
   for (const p of PATTERNS) {
@@ -835,7 +1281,7 @@ function tryPart(n: string, original: string, game: Game, ctx: RuleCtx, opts: Op
     if (!m) continue;
     const g: Groups = m.groups ?? {};
     if ([g.t, g.t2].some((t) => t !== undefined && / (and|then) /u.test(` ${t} `))) continue;
-    const handler = HANDLERS[p.do];
+    const handler = HANDLERS[p.do] ?? MORE_HANDLERS[p.do];
     const part = handler ? handler({ g, game, ctx, mod, opts, original }) : null;
     if (part) return part;
   }
@@ -879,10 +1325,12 @@ function read(sentence: string, game: Game, ctx: RuleCtx, opts: Opts): RuleResul
   }
 
   const made = parts.filter((p) => p.note === undefined);
-  if (made.length === 0) {
-    const first = parts[0];
+  // A part with two meanings stops the whole sentence: the child picks first, nothing is half done.
+  const asked = parts.find((p) => p.review !== undefined);
+  if (made.length === 0 || asked) {
+    const first = asked ?? parts[0];
     if (!first) return null;
-    return { ruleId: first.ruleId, patch: [], summary: '', looks: false, ...(first.note ? { note: first.note } : {}), ...(first.childText !== undefined ? { childText: first.childText } : {}), ...keep };
+    return { ruleId: first.ruleId, patch: [], summary: '', looks: false, ...(first.note ? { note: first.note } : {}), ...(first.childText !== undefined ? { childText: first.childText } : {}), ...(first.review ? { review: first.review } : {}), ...keep };
   }
   const patch = made.flatMap((p) => p.patch);
   const before = checkGame(game);

@@ -124,11 +124,12 @@ describe('quick path', () => {
 });
 
 describe('game facts and data', () => {
-  it('has the 24 colours, 12 pairs and 16 shapes', () => {
+  it('has the 24 colours, 12 pairs and 33 shapes', () => {
     expect(COLOR_NAMES.length).toBe(24);
     expect(colors.pairs.length).toBe(12);
     expect(new Set(colors.pairs.flat())).toEqual(new Set(COLOR_NAMES));
-    expect(SHAPES.length).toBe(16);
+    expect(SHAPES.length).toBe(33);
+    expect(new Set(SHAPES).size).toBe(33);
     for (const hex of Object.values(COLORS)) expect(hex).toMatch(/^#[0-9a-f]{6}$/u);
   });
 
@@ -222,6 +223,6 @@ describe('the package', () => {
     for (const [name, value] of Object.entries(data)) {
       expect(JSON.stringify(value), name).not.toMatch(/sk-[A-Za-z0-9]{16,}|api[_-]?key|Bearer |password/iu);
     }
-    expect(Object.keys(data).length).toBe(13);
+    expect(Object.keys(data).length).toBe(14);
   });
 });

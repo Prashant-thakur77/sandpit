@@ -4,10 +4,19 @@ export type Color = string;
 
 export type Shape =
   | 'cat' | 'dog' | 'robot' | 'blob' | 'dragon' | 'bird' | 'fish' | 'star'
-  | 'box' | 'ball' | 'tree' | 'cloud' | 'coin' | 'flag' | 'spike' | 'drawing';
+  | 'box' | 'ball' | 'tree' | 'cloud' | 'coin' | 'flag' | 'spike' | 'drawing'
+  | 'ghost' | 'heart' | 'rocket' | 'mushroom' | 'crown' | 'snowman' | 'frog' | 'bunny' | 'bee'
+  | 'flower' | 'apple' | 'sun' | 'moon' | 'rock' | 'gem' | 'house' | 'sign';
 
-export type ThingKind = 'platform' | 'coin' | 'enemy' | 'flag' | 'spike' | 'decor';
-export type WinRule = 'reach-flag' | 'collect-all' | 'survive';
+/** A pit is a hole in the ground. A bouncer is the ball of a bounce game. */
+export type ThingKind = 'platform' | 'coin' | 'enemy' | 'flag' | 'spike' | 'decor' | 'pit' | 'bouncer';
+export type WinRule = 'reach-flag' | 'collect-all' | 'survive' | 'score';
+/** How the game plays. A game with no mode is a run and jump game. */
+export type GameMode = 'runner' | 'catcher' | 'bounce';
+export type Weather = 'rain' | 'snow' | 'stars';
+export type Scene = 'beach' | 'forest' | 'space' | 'city' | 'snow';
+export type Tune = 'happy' | 'calm' | 'spooky';
+export interface AudioSettings { on?: boolean; music?: boolean; tune?: Tune; pitch?: Partial<Record<SoundName, number>> }
 export type TouchEnemy = 'lose-life' | 'bounce' | 'nothing';
 export type SoundName = 'jump' | 'coin' | 'hurt' | 'win' | 'lose';
 
@@ -23,20 +32,24 @@ export interface Thing {
   move?: ThingMove;
   points?: number;
   drawing?: string;
+  /** A few words, shown on a sign. */
+  text?: string;
 }
 
 export interface Game {
   version: 1;
   name: string;
-  world: { width: 800; height: 450; sky: Color; ground: Color; gravity: number };
+  mode?: GameMode;
+  world: { width: 800; height: 450; sky: Color; ground: Color; gravity: number; weather?: Weather; scene?: Scene; pace?: number; grow?: number };
   hero: {
     name: string; shape: Shape; color: Color; size: number; speed: number;
     jump: number; lives: number; drawing?: string; x: number; y: number;
   };
   things: Thing[];
-  rules: { win: WinRule; seconds?: number; touchEnemy: TouchEnemy };
+  rules: { win: WinRule; seconds?: number; touchEnemy: TouchEnemy; goal?: number; timer?: number };
   text: { title: string; win: string; lose: string };
   sounds?: Partial<Record<SoundName, string>>;
+  audio?: AudioSettings;
   packages?: string[];
 }
 
@@ -49,12 +62,17 @@ export type ValidateGame = (game: unknown) => ValidateResult;
 
 export type VerdictReason =
   | 'ok' | 'no-game' | 'bad-settings' | 'rules-error' | 'threw'
-  | 'hero-stuck' | 'nothing-changed' | 'not-built';
+  | 'hero-stuck' | 'nothing-changed' | 'not-built'
+  | 'nothing-to-see' | 'no-score' | 'cannot-win' | 'falls-forever';
+
+/** One thing the play-test looked at, in plain words. `decides` is true when a failure breaks the verdict. */
+export interface PlaytestCheck { id: string; name: string; seen: string; ok: boolean; decides: boolean }
 
 export interface PlaytestVerdict {
   works: boolean;
   reason: VerdictReason;
   detail?: string;
+  checks?: PlaytestCheck[];
   movedPx: number;
   hashChanges: number;
   ms: number;

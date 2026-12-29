@@ -110,13 +110,14 @@ describe('rule path: every example of the shape table (B1)', () => {
 
   it('holds at least 40 shapes and every one has an example', () => {
     expect(RULE_SHAPES.length).toBeGreaterThanOrEqual(40);
-    expect(RULE_SHAPES.length).toBe(59);
+    expect(RULE_SHAPES.length).toBe(84);
     for (const s of RULE_SHAPES) expect(s.example.length).toBeGreaterThan(3);
   });
 
   it('every example in the data file is covered by this table or a named case', () => {
     const covered = new Set([...TABLE.map((t) => t[1]), 'remove the flag', 'you win when you touch the flag', 'give me more time']);
-    for (const s of RULE_SHAPES) expect(covered.has(s.example), s.example).toBe(true);
+    // R60 and up are covered one by one in rulepath-more.test.ts.
+    for (const s of RULE_SHAPES.filter((row) => Number(row.id.slice(1)) < 60)) expect(covered.has(s.example), s.example).toBe(true);
   });
 });
 
