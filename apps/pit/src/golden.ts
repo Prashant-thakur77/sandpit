@@ -11,7 +11,8 @@ import { sandpitBuild, sandpitPlaytest } from './sandpit.js';
 import { gameDirOf, settingsFile } from './settings.js';
 
 export const DEFAULT_KIT_TGZ = '/opt/sandpit/kit.tgz';
-export const GOLDEN_TEMPLATES = ['cat', 'space', 'maze'] as const;
+/** Every kind of game the kit can start. */
+export const GOLDEN_TEMPLATES = ['cat', 'space', 'maze', 'runner', 'catcher', 'bounce'] as const;
 export type GoldenTemplate = (typeof GOLDEN_TEMPLATES)[number];
 
 export interface GoldenOptions {
@@ -76,7 +77,7 @@ export async function golden(opts: GoldenOptions): Promise<GoldenResult> {
   await npmInstall(['-g', tgz], home, 'npm install -g');
 
   log(`making the game from the ${template} template`);
-  const made = await run('sandpit', ['new', gameDir, '--template', template], { cwd: home, env, timeoutMs: 30_000 });
+  const made = await run('sandpit', ['new', gameDir, '--kind', template], { cwd: home, env, timeoutMs: 30_000 });
   if (made.code !== 0) throw new GoldenError('sandpit new', tail(made));
 
   log('installing the kit into the game');

@@ -11,7 +11,7 @@ import { SettingsError, readPitSettings } from './settings.js';
 const USAGE = [
   'usage:',
   '  pit serve',
-  `  pit golden [--template ${GOLDEN_TEMPLATES.join('|')}] [--alias <alias>] [--port <port>]`,
+  `  pit golden [--kind ${GOLDEN_TEMPLATES.join('|')}] [--alias <alias>] [--port <port>]`,
 ].join('\n');
 
 const DEFAULT_BUILDER_MODEL = 'claude-sonnet-5-6';
@@ -80,8 +80,8 @@ function runServe(env: Env): Promise<number> {
 }
 
 async function runGolden(args: string[], env: Env): Promise<number> {
-  const flags = parseFlags(args, ['template', 'alias', 'port']);
-  const template = flags.get('template') ?? 'cat';
+  const flags = parseFlags(args, ['template', 'kind', 'alias', 'port']);
+  const template = flags.get('kind') ?? flags.get('template') ?? 'cat';
   if (!(GOLDEN_TEMPLATES as readonly string[]).includes(template)) throw new UsageError(`unknown template ${template}`);
   const port = Number(flags.get('port') ?? 8080);
   if (!Number.isInteger(port) || port < 1 || port > 65535) throw new UsageError('--port is not a port number');

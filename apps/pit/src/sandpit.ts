@@ -4,7 +4,7 @@ import { existsSync } from 'node:fs';
 import { mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
-import type { ErrorCode, KeyScript, PlaytestVerdict, VerdictReason } from '@sandpit/core';
+import type { ErrorCode, KeyScript, PlaytestCheck, PlaytestVerdict, VerdictReason } from '@sandpit/core';
 import { lastJsonLine, run } from './exec.js';
 import type { Env, Ran } from './exec.js';
 
@@ -13,7 +13,23 @@ export const PLAYTEST_TIMEOUT_MS = 20_000;
 /** The detail the Line reads to pick the "a tool on the computer is broken" row. */
 export const TOOL_MISSING = 'sandpit tool missing';
 
-const REASONS: readonly VerdictReason[] = ['ok', 'no-game', 'bad-settings', 'rules-error', 'threw', 'hero-stuck', 'nothing-changed', 'not-built'];
+const REASONS: readonly VerdictReason[] = [
+  'ok', 'no-game', 'bad-settings', 'rules-error', 'threw', 'hero-stuck', 'nothing-changed', 'not-built',
+  'nothing-to-see', 'no-score', 'cannot-win', 'falls-forever',
+];
+
+/** The list of what the play-test checked and saw, kept short and to plain fields. Anything else is dropped. */
+export function readChecks(value: unknown): PlaytestCheck[] {
+  if (!Array.isArray(value)) return [];
+  const out: PlaytestCheck[] = [];
+  for (const item of value.slice(0, 30)) {
+    if (typeof item !== 'object' || item === null) continue;
+    const c = item as Record<string, unknown>;
+    if (typeof c.name !== 'string' || typeof c.seen !== 'string' || typeof c.ok !== 'boolean') continue;
+    out.push({ id: typeof c.id === 'string' ? c.id.slice(0, 40) : '', name: c.name.slice(0, 120), seen: c.seen.slice(0, 200), ok: c.ok, decides: c.decides === true });
+  }
+  return out;
+}
 
 export interface BuildOutcome {
   ok: boolean;
@@ -81,6 +97,8 @@ export function readPlaytest(ran: Ran): PlaytestVerdict {
       checkedBuild: said.checkedBuild === true,
     };
     if (typeof said.detail === 'string') verdict.detail = said.detail.slice(0, 500);
+    const checks = readChecks(said.checks);
+    if (checks.length > 0) verdict.checks = checks;
     return verdict;
   }
   return { ...blank, reason: 'threw', detail: TOOL_MISSING };
