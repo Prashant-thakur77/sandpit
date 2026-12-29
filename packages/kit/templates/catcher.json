@@ -1,0 +1,17 @@
+{
+  "version": 1,
+  "name": "Catcher Game",
+  "mode": "catcher",
+  "world": { "width": 800, "height": 450, "sky": "sky", "ground": "green", "gravity": 1400, "scene": "forest", "pace": 140, "grow": 2 },
+  "hero": { "name": "Pip", "shape": "bunny", "color": "white", "size": 56, "speed": 300, "jump": 420, "lives": 3, "x": 372, "y": 354 },
+  "things": [
+    { "id": "c1", "kind": "coin", "name": "Apple", "shape": "apple", "color": "red", "x": 140, "y": 40, "w": 32, "h": 32, "points": 1 },
+    { "id": "c2", "kind": "coin", "name": "Apple Two", "shape": "apple", "color": "red", "x": 420, "y": 0, "w": 32, "h": 32, "points": 1 },
+    { "id": "c3", "kind": "coin", "name": "Apple Three", "shape": "apple", "color": "lime", "x": 640, "y": 110, "w": 32, "h": 32, "points": 1 },
+    { "id": "b1", "kind": "enemy", "name": "Rock", "shape": "rock", "color": "grey", "x": 260, "y": 0, "w": 36, "h": 36 },
+    { "id": "d1", "kind": "decor", "shape": "cloud", "color": "white", "x": 520, "y": 30, "w": 96, "h": 40 }
+  ],
+  "rules": { "win": "score", "touchEnemy": "lose-life", "goal": 10 },
+  "text": { "title": "Catcher Game", "win": "You got them!", "lose": "Try again!" },
+  "audio": { "music": true, "tune": "happy" }
+}

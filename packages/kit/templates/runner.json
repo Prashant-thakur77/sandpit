@@ -1,0 +1,17 @@
+{
+  "version": 1,
+  "name": "Runner Game",
+  "mode": "runner",
+  "world": { "width": 800, "height": 450, "sky": "sky", "ground": "green", "gravity": 1400, "scene": "forest", "pace": 200, "grow": 4 },
+  "hero": { "name": "Dash", "shape": "dog", "color": "brown", "size": 48, "speed": 160, "jump": 600, "lives": 3, "x": 120, "y": 362 },
+  "things": [
+    { "id": "s1", "kind": "spike", "shape": "spike", "color": "grey", "x": 520, "y": 386, "w": 32, "h": 24 },
+    { "id": "b1", "kind": "enemy", "name": "Rock", "shape": "rock", "color": "grey", "x": 760, "y": 378, "w": 32, "h": 32 },
+    { "id": "c1", "kind": "coin", "shape": "coin", "color": "gold", "x": 660, "y": 290, "w": 24, "h": 24, "points": 1 },
+    { "id": "d1", "kind": "decor", "shape": "sun", "color": "yellow", "x": 680, "y": 30, "w": 64, "h": 64 },
+    { "id": "d2", "kind": "decor", "shape": "cloud", "color": "white", "x": 180, "y": 60, "w": 96, "h": 40 }
+  ],
+  "rules": { "win": "score", "touchEnemy": "lose-life", "goal": 12 },
+  "text": { "title": "Runner Game", "win": "You ran so far!", "lose": "Try again!" },
+  "audio": { "music": true, "tune": "happy" }
+}

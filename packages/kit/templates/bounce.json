@@ -1,0 +1,19 @@
+{
+  "version": 1,
+  "name": "Bounce Game",
+  "mode": "bounce",
+  "world": { "width": 800, "height": 450, "sky": "night", "ground": "navy", "gravity": 1400, "scene": "space", "weather": "stars", "pace": 260, "grow": 2 },
+  "hero": { "name": "Bot", "shape": "robot", "color": "silver", "size": 64, "speed": 380, "jump": 300, "lives": 3, "x": 368, "y": 346 },
+  "things": [
+    { "id": "o1", "kind": "bouncer", "name": "Ball", "shape": "ball", "color": "white", "x": 388, "y": 220, "w": 24, "h": 24 },
+    { "id": "c1", "kind": "coin", "shape": "star", "color": "yellow", "x": 120, "y": 60, "w": 32, "h": 32, "points": 1 },
+    { "id": "c2", "kind": "coin", "shape": "star", "color": "yellow", "x": 250, "y": 110, "w": 32, "h": 32, "points": 1 },
+    { "id": "c3", "kind": "coin", "shape": "star", "color": "yellow", "x": 384, "y": 60, "w": 32, "h": 32, "points": 1 },
+    { "id": "c4", "kind": "coin", "shape": "star", "color": "yellow", "x": 518, "y": 110, "w": 32, "h": 32, "points": 1 },
+    { "id": "c5", "kind": "coin", "shape": "star", "color": "yellow", "x": 648, "y": 60, "w": 32, "h": 32, "points": 1 },
+    { "id": "d1", "kind": "decor", "shape": "moon", "color": "cream", "x": 700, "y": 150, "w": 48, "h": 48 }
+  ],
+  "rules": { "win": "collect-all", "touchEnemy": "lose-life" },
+  "text": { "title": "Bounce Game", "win": "You got every star!", "lose": "Try again!" },
+  "audio": { "music": true, "tune": "calm" }
+}

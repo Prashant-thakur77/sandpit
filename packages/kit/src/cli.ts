@@ -9,13 +9,14 @@ import { BuildError, EXIT, buildGame } from './build.js';
 import { KeyScriptSchema } from './gameschema.js';
 import { playtest, readSettings } from './playtest.js';
 import type { PlaytestOptions } from './playtest.js';
-import { TEMPLATE_NAMES, isTemplateName, kitVersion, templateText } from './templates.js';
+import { GAME_KINDS, TEMPLATE_NAMES, isTemplateName, kitVersion, templateText } from './templates.js';
 
 const USAGE = [
   'usage:',
   '  sandpit build [dir]',
   '  sandpit playtest [dir] [--json] [--keys <file>]',
-  `  sandpit new <dir> [--template ${TEMPLATE_NAMES.join('|')}]`,
+  `  sandpit new <dir> [--kind ${TEMPLATE_NAMES.join('|')}]`,
+  '  sandpit kinds [--json]',
   '  sandpit --version',
 ].join('\n');
 
@@ -99,11 +100,15 @@ async function runPlaytest(args: string[]): Promise<number> {
 }
 
 function runNew(args: string[]): number {
-  const parsed = parse(args, [], ['template']);
+  const parsed = parse(args, [], ['template', 'kind']);
   const target = parsed.rest[0];
   if (target === undefined || parsed.rest.length > 1) throw new UsageError('new needs one folder');
-  const template = parsed.values.get('template') ?? 'cat';
-  if (!isTemplateName(template)) throw new UsageError(`unknown template ${template}`);
+  // --kind and --template mean the same thing.
+  const kind = parsed.values.get('kind');
+  const named = parsed.values.get('template');
+  if (kind !== undefined && named !== undefined && kind !== named) throw new UsageError('give --kind or --template, not both');
+  const template = kind ?? named ?? 'cat';
+  if (!isTemplateName(template)) throw new UsageError(`unknown ${kind !== undefined ? 'kind' : 'template'} ${template}`);
   const dir = resolve(target);
   if (existsSync(dir)) {
     if (!statSync(dir).isDirectory() || readdirSync(dir).length > 0) {
@@ -128,6 +133,15 @@ function runNew(args: string[]): number {
   return EXIT.ok;
 }
 
+// The kinds of game, one line each.
+function runKinds(args: string[]): number {
+  const parsed = parse(args, ['json'], []);
+  if (parsed.rest.length > 0) throw new UsageError('kinds takes no folder');
+  if (parsed.flags.has('json')) process.stdout.write(`${JSON.stringify(GAME_KINDS)}\n`);
+  else for (const k of GAME_KINDS) process.stdout.write(`${k.kind}: ${k.line}\n`);
+  return EXIT.ok;
+}
+
 async function main(argv: string[]): Promise<number> {
   const [command, ...args] = argv;
   try {
@@ -138,6 +152,7 @@ async function main(argv: string[]): Promise<number> {
     if (command === 'build') return await runBuild(args);
     if (command === 'playtest') return await runPlaytest(args);
     if (command === 'new') return runNew(args);
+    if (command === 'kinds') return runKinds(args);
     process.stderr.write(`${command === undefined ? '' : `unknown command ${command}\n`}${USAGE}\n`);
     return EXIT.usage;
   } catch (err) {

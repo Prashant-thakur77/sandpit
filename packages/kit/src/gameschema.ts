@@ -3,7 +3,8 @@
 import { z } from 'zod';
 import { normalizeColor } from './colors.js';
 import {
-  GROUND_Y, KINDS, MAX_THINGS, SHAPES, SOUND_NAMES, TOUCH_ENEMY, WINS, WORLD_H, WORLD_W,
+  DEFAULT_GOAL, GROUND_Y, KINDS, MAX_THINGS, MODES, PACE_MAX, PACE_MIN, SCENES, SHAPES, SOUND_NAMES, TOUCH_ENEMY,
+  TUNES, WEATHERS, WINS, WORLD_H, WORLD_W,
 } from './types.js';
 import type { Game, KeyScript, Thing } from './types.js';
 
@@ -53,6 +54,7 @@ const ThingObject = z
     move: MoveSchema.optional(),
     points: z.number().int().min(0).max(100).optional(),
     drawing: DrawingPath.optional(),
+    text: z.string().min(1).max(24).optional(),
   })
   .strict();
 
@@ -88,6 +90,10 @@ const WorldSchema = z
     sky: ColorSchema.default('sky'),
     ground: ColorSchema.default('sand'),
     gravity: num(200, 3000).default(1400),
+    weather: z.enum(WEATHERS).optional(),
+    scene: z.enum(SCENES).optional(),
+    pace: num(PACE_MIN, PACE_MAX).optional(),
+    grow: num(0, 30).optional(),
   })
   .strict();
 
@@ -111,6 +117,8 @@ const RulesSchema = z
     win: z.enum(WINS).default('reach-flag'),
     seconds: num(5, 600).optional(),
     touchEnemy: z.enum(TOUCH_ENEMY).default('lose-life'),
+    goal: z.number().int().min(1).max(999).optional(),
+    timer: num(5, 600).optional(),
   })
   .strict();
 
@@ -127,6 +135,20 @@ const soundShape = Object.fromEntries(SOUND_NAMES.map((name) => [name, SoundPath
   z.ZodOptional<typeof SoundPath>
 >;
 
+const pitchShape = Object.fromEntries(SOUND_NAMES.map((name) => [name, num(0.5, 2).optional()])) as Record<
+  (typeof SOUND_NAMES)[number],
+  z.ZodOptional<z.ZodNumber>
+>;
+
+const AudioSchema = z
+  .object({
+    on: z.boolean().optional(),
+    music: z.boolean().optional(),
+    tune: z.enum(TUNES).optional(),
+    pitch: z.object(pitchShape).strict().optional(),
+  })
+  .strict();
+
 const PackageName = z
   .string()
   .max(100)
@@ -136,12 +158,14 @@ const GameObject = z
   .object({
     version: z.literal(1),
     name: z.string().min(1).max(40),
+    mode: z.enum(MODES).optional(),
     world: WorldSchema.default({}),
     hero: HeroSchema,
     things: z.array(ThingSchema).max(MAX_THINGS).default([]),
     rules: RulesSchema.default({}),
     text: TextSchema.default({}),
     sounds: z.object(soundShape).strict().optional(),
+    audio: AudioSchema.optional(),
     packages: z.array(PackageName).max(12).optional(),
   })
   .strict();
@@ -161,10 +185,20 @@ export const GameSchema: z.ZodType<Game, z.ZodTypeDef, unknown> = GameObject.tra
     if (rules.win === 'survive') rules.seconds = 30;
     else delete rules.seconds;
   }
+  if (rules.goal === undefined) {
+    if (rules.win === 'score') rules.goal = DEFAULT_GOAL;
+    else delete rules.goal;
+  }
+  if (rules.timer === undefined) delete rules.timer;
+  const world: Game['world'] = { ...raw.world };
+  for (const key of ['weather', 'scene', 'pace', 'grow'] as const) {
+    if (world[key] === undefined) delete world[key];
+  }
   const game: Game = {
     version: 1,
     name: raw.name,
-    world: raw.world,
+    ...(raw.mode !== undefined ? { mode: raw.mode } : {}),
+    world,
     hero,
     things: raw.things,
     rules,
@@ -177,6 +211,21 @@ export const GameSchema: z.ZodType<Game, z.ZodTypeDef, unknown> = GameObject.tra
       if (path !== undefined) sounds[name] = path;
     }
     game.sounds = sounds;
+  }
+  if (raw.audio) {
+    const audio: NonNullable<Game['audio']> = {};
+    if (raw.audio.on !== undefined) audio.on = raw.audio.on;
+    if (raw.audio.music !== undefined) audio.music = raw.audio.music;
+    if (raw.audio.tune !== undefined) audio.tune = raw.audio.tune;
+    if (raw.audio.pitch) {
+      const pitch: NonNullable<NonNullable<Game['audio']>['pitch']> = {};
+      for (const name of SOUND_NAMES) {
+        const value = raw.audio.pitch[name];
+        if (value !== undefined) pitch[name] = value;
+      }
+      audio.pitch = pitch;
+    }
+    game.audio = audio;
   }
   if (raw.packages) game.packages = raw.packages;
   return game;

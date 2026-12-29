@@ -1,4 +1,4 @@
-// The 16 shapes, each drawn by code inside the box (x, y, w, h).
+// The shapes, each drawn by code inside the box (x, y, w, h).
 // Points below are fractions of the box: (0,0) top left, (1,1) bottom right.
 
 import { COLORS, shade, tint, toHex } from './colors.js';
@@ -41,7 +41,7 @@ export interface DrawOptions {
   image?: { source: unknown; width: number; height: number } | null;
 }
 
-export const FACING_SHAPES: readonly Shape[] = ['cat', 'dog', 'dragon', 'bird', 'fish', 'drawing'];
+export const FACING_SHAPES: readonly Shape[] = ['cat', 'dog', 'dragon', 'bird', 'fish', 'drawing', 'bee'];
 
 const TAU = Math.PI * 2;
 
@@ -331,6 +331,214 @@ function spike(b: Brush): void {
   }
 }
 
+function ghost(b: Brush): void {
+  const pen = b.pen;
+  const X = (f: number): number => f * b.w;
+  const Y = (f: number): number => f * b.h;
+  pen.beginPath();
+  pen.moveTo(X(0.12), Y(1));
+  pen.lineTo(X(0.12), Y(0.45));
+  pen.bezierCurveTo(X(0.12), Y(-0.05), X(0.88), Y(-0.05), X(0.88), Y(0.45));
+  pen.lineTo(X(0.88), Y(1));
+  // A wavy hem, right to left.
+  for (let i = 0; i < 4; i += 1) {
+    const from = 0.88 - i * 0.19;
+    pen.quadraticCurveTo(X(from - 0.095), Y(0.82), X(from - 0.19), Y(1));
+  }
+  pen.closePath();
+  pen.fillStyle = b.c;
+  pen.fill();
+  pen.strokeStyle = b.dark;
+  pen.lineWidth = 2;
+  pen.stroke();
+  b.ellipse(0.36, 0.42, 0.07, 0.1, '#000000', false);
+  b.ellipse(0.64, 0.42, 0.07, 0.1, '#000000', false);
+  b.ellipse(0.5, 0.64, 0.06, 0.07, b.dark, false);
+}
+
+function heart(b: Brush): void {
+  const pen = b.pen;
+  const X = (f: number): number => f * b.w;
+  const Y = (f: number): number => f * b.h;
+  pen.beginPath();
+  pen.moveTo(X(0.5), Y(0.95));
+  pen.bezierCurveTo(X(-0.15), Y(0.5), X(0.1), Y(-0.05), X(0.5), Y(0.28));
+  pen.bezierCurveTo(X(0.9), Y(-0.05), X(1.15), Y(0.5), X(0.5), Y(0.95));
+  pen.closePath();
+  pen.fillStyle = b.c;
+  pen.fill();
+  pen.strokeStyle = b.dark;
+  pen.lineWidth = 2;
+  pen.stroke();
+  pen.globalAlpha = 0.6;
+  b.circle(0.32, 0.32, 0.07, COLORS.white, false);
+  pen.globalAlpha = 1;
+}
+
+function rocket(b: Brush): void {
+  b.poly([[0.3, 0.7], [0.08, 0.95], [0.3, 0.9]], b.dark, false);
+  b.poly([[0.7, 0.7], [0.92, 0.95], [0.7, 0.9]], b.dark, false);
+  b.poly([[0.4, 0.9], [0.5, 1], [0.6, 0.9]], COLORS.orange, false);
+  b.roundRect(0.3, 0.25, 0.7, 0.9, 0.08, b.c);
+  b.poly([[0.3, 0.3], [0.5, 0], [0.7, 0.3]], COLORS.red);
+  b.circle(0.5, 0.5, 0.11, COLORS.sky);
+}
+
+function mushroom(b: Brush): void {
+  b.roundRect(0.36, 0.5, 0.64, 1, 0.08, COLORS.cream);
+  const pen = b.pen;
+  pen.beginPath();
+  pen.moveTo(0.04 * b.w, 0.58 * b.h);
+  pen.bezierCurveTo(0.04 * b.w, -0.1 * b.h, 0.96 * b.w, -0.1 * b.h, 0.96 * b.w, 0.58 * b.h);
+  pen.closePath();
+  pen.fillStyle = b.c;
+  pen.fill();
+  pen.strokeStyle = b.dark;
+  pen.lineWidth = 2;
+  pen.stroke();
+  b.circle(0.3, 0.36, 0.07, COLORS.white, false);
+  b.circle(0.55, 0.22, 0.08, COLORS.white, false);
+  b.circle(0.74, 0.42, 0.06, COLORS.white, false);
+}
+
+function crown(b: Brush): void {
+  b.poly([[0.08, 0.9], [0.08, 0.25], [0.3, 0.55], [0.5, 0.1], [0.7, 0.55], [0.92, 0.25], [0.92, 0.9]], b.c);
+  b.rect(0.08, 0.75, 0.92, 0.9, b.dark, false);
+  b.circle(0.5, 0.62, 0.06, COLORS.red, false);
+  b.circle(0.26, 0.66, 0.04, COLORS.blue, false);
+  b.circle(0.74, 0.66, 0.04, COLORS.blue, false);
+}
+
+function snowman(b: Brush): void {
+  b.circle(0.5, 0.72, 0.28, b.c);
+  b.circle(0.5, 0.3, 0.2, b.c);
+  b.rect(0.34, 0.06, 0.66, 0.14, '#000000', false);
+  b.rect(0.4, -0.02, 0.6, 0.1, '#000000', false);
+  b.circle(0.43, 0.27, 0.025, '#000000', false);
+  b.circle(0.57, 0.27, 0.025, '#000000', false);
+  b.poly([[0.5, 0.31], [0.68, 0.35], [0.5, 0.38]], COLORS.orange, false);
+  b.circle(0.5, 0.62, 0.03, '#000000', false);
+  b.circle(0.5, 0.76, 0.03, '#000000', false);
+}
+
+function frog(b: Brush): void {
+  b.ellipse(0.2, 0.9, 0.16, 0.08, b.dark, false);
+  b.ellipse(0.8, 0.9, 0.16, 0.08, b.dark, false);
+  b.ellipse(0.5, 0.65, 0.42, 0.32, b.c);
+  b.circle(0.3, 0.3, 0.14, b.c);
+  b.circle(0.7, 0.3, 0.14, b.c);
+  b.eye(0.3, 0.3);
+  b.eye(0.7, 0.3);
+  const pen = b.pen;
+  pen.beginPath();
+  pen.arc(0.5 * b.w, 0.62 * b.h, 0.2 * b.unit, 0.2, Math.PI - 0.2);
+  pen.strokeStyle = b.dark;
+  pen.lineWidth = 2;
+  pen.stroke();
+}
+
+function bunny(b: Brush): void {
+  b.ellipse(0.36, 0.22, 0.09, 0.22, b.c);
+  b.ellipse(0.64, 0.22, 0.09, 0.22, b.c);
+  b.ellipse(0.36, 0.24, 0.04, 0.14, COLORS.rose, false);
+  b.ellipse(0.64, 0.24, 0.04, 0.14, COLORS.rose, false);
+  b.roundRect(0.18, 0.4, 0.82, 1, 0.2, b.c);
+  b.eye(0.37, 0.6);
+  b.eye(0.63, 0.6);
+  b.circle(0.5, 0.72, 0.035, COLORS.rose, false);
+  b.rect(0.45, 0.78, 0.55, 0.88, COLORS.white, false);
+}
+
+function bee(b: Brush): void {
+  const pen = b.pen;
+  pen.globalAlpha = 0.7;
+  b.ellipse(0.4, 0.25, 0.14, 0.2, COLORS.white, false, -0.4);
+  b.ellipse(0.6, 0.25, 0.14, 0.2, COLORS.white, false, 0.4);
+  pen.globalAlpha = 1;
+  b.poly([[0.12, 0.6], [0, 0.55], [0.12, 0.5]], '#000000', false);
+  b.ellipse(0.5, 0.6, 0.38, 0.27, b.c);
+  b.rect(0.36, 0.36, 0.44, 0.84, '#000000', false);
+  b.rect(0.54, 0.35, 0.62, 0.85, '#000000', false);
+  b.eye(0.76, 0.52);
+}
+
+function flower(b: Brush): void {
+  b.line(0.5, 0.5, 0.5, 1, COLORS.green, 3);
+  b.ellipse(0.66, 0.82, 0.14, 0.06, COLORS.green, false, -0.5);
+  for (let i = 0; i < 6; i += 1) {
+    const a = (i * Math.PI) / 3;
+    b.circle(0.5 + 0.2 * Math.cos(a) * (b.unit / b.w), 0.32 + 0.2 * Math.sin(a) * (b.unit / b.h), 0.13, b.c);
+  }
+  b.circle(0.5, 0.32, 0.11, COLORS.yellow);
+}
+
+function apple(b: Brush): void {
+  b.line(0.5, 0.25, 0.56, 0.06, COLORS.brown, 3);
+  b.ellipse(0.68, 0.14, 0.13, 0.06, COLORS.green, false, -0.5);
+  b.ellipse(0.36, 0.6, 0.3, 0.38, b.c);
+  b.ellipse(0.64, 0.6, 0.3, 0.38, b.c);
+  b.ellipse(0.5, 0.62, 0.3, 0.34, b.c, false);
+  const pen = b.pen;
+  pen.globalAlpha = 0.6;
+  b.circle(0.3, 0.45, 0.07, COLORS.white, false);
+  pen.globalAlpha = 1;
+}
+
+function sun(b: Brush, time: number): void {
+  const turn = time * 0.5;
+  for (let i = 0; i < 8; i += 1) {
+    const a = turn + (i * Math.PI) / 4;
+    const kx = b.unit / b.w;
+    const ky = b.unit / b.h;
+    b.line(0.5 + 0.34 * Math.cos(a) * kx, 0.5 + 0.34 * Math.sin(a) * ky, 0.5 + 0.5 * Math.cos(a) * kx, 0.5 + 0.5 * Math.sin(a) * ky, b.c, 3);
+  }
+  b.circle(0.5, 0.5, 0.3, b.c);
+}
+
+function moon(b: Brush): void {
+  const pen = b.pen;
+  const r = 0.45 * b.unit;
+  const cx = 0.5 * b.w;
+  const cy = 0.5 * b.h;
+  pen.beginPath();
+  pen.arc(cx, cy, r, 0.6, TAU - 0.6);
+  pen.quadraticCurveTo(cx - 0.1 * b.unit, cy, cx + r * Math.cos(0.6), cy + r * Math.sin(0.6));
+  pen.closePath();
+  pen.fillStyle = b.c;
+  pen.fill();
+  pen.strokeStyle = b.dark;
+  pen.lineWidth = 2;
+  pen.stroke();
+}
+
+function rock(b: Brush): void {
+  b.poly([[0.05, 1], [0, 0.6], [0.2, 0.2], [0.55, 0.05], [0.9, 0.3], [1, 0.75], [0.95, 1]], b.c);
+  b.line(0.3, 0.4, 0.45, 0.6, b.dark, 2);
+  b.line(0.62, 0.3, 0.7, 0.5, b.dark, 2);
+}
+
+function gem(b: Brush): void {
+  b.poly([[0.5, 1], [0.02, 0.38], [0.25, 0.05], [0.75, 0.05], [0.98, 0.38]], b.c);
+  b.poly([[0.25, 0.05], [0.75, 0.05], [0.62, 0.38], [0.38, 0.38]], tint(b.c, 0.45), false);
+  b.line(0.02, 0.38, 0.98, 0.38, b.dark, 1);
+  b.line(0.38, 0.38, 0.5, 1, b.dark, 1);
+  b.line(0.62, 0.38, 0.5, 1, b.dark, 1);
+}
+
+function house(b: Brush): void {
+  b.rect(0.12, 0.45, 0.88, 1, b.c);
+  b.poly([[0.02, 0.48], [0.5, 0.02], [0.98, 0.48]], COLORS.red);
+  b.rect(0.42, 0.68, 0.58, 1, COLORS.brown);
+  b.rect(0.2, 0.56, 0.36, 0.72, COLORS.sky);
+  b.rect(0.64, 0.56, 0.8, 0.72, COLORS.sky);
+}
+
+// The board of a sign. The words are drawn over it by the game.
+function sign(b: Brush): void {
+  b.rect(0.44, 0.55, 0.56, 1, COLORS.brown);
+  b.roundRect(0.02, 0.04, 0.98, 0.62, 0.08, b.c);
+}
+
 function drawing(b: Brush, image: DrawOptions['image']): void {
   if (image && image.width > 0 && image.height > 0) {
     const scale = Math.min(b.w / image.width, b.h / image.height);
@@ -381,6 +589,23 @@ export function drawShape(
     case 'flag': flag(b); break;
     case 'spike': spike(b); break;
     case 'drawing': drawing(b, opts.image); break;
+    case 'ghost': ghost(b); break;
+    case 'heart': heart(b); break;
+    case 'rocket': rocket(b); break;
+    case 'mushroom': mushroom(b); break;
+    case 'crown': crown(b); break;
+    case 'snowman': snowman(b); break;
+    case 'frog': frog(b); break;
+    case 'bunny': bunny(b); break;
+    case 'bee': bee(b); break;
+    case 'flower': flower(b); break;
+    case 'apple': apple(b); break;
+    case 'sun': sun(b, opts.time ?? 0); break;
+    case 'moon': moon(b); break;
+    case 'rock': rock(b); break;
+    case 'gem': gem(b); break;
+    case 'house': house(b); break;
+    case 'sign': sign(b); break;
     default: box(b);
   }
   pen.restore();

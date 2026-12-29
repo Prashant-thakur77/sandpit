@@ -12,8 +12,10 @@ export { PackError, unpackPlayable, encodeSource } from './source.js';
 export type { PackErrorCode, SourceBlock, Unpacked } from './source.js';
 export {
   SHAPES, KINDS, WINS, TOUCH_ENEMY, SOUND_NAMES, WORLD_W, WORLD_H, GROUND_Y, MAX_THINGS, STEP,
+  MODES, WEATHERS, SCENES, TUNES, PACE_MIN, PACE_MAX, DEFAULT_PACE, DEFAULT_GROW, DEFAULT_GOAL,
 } from './types.js';
 export type {
+  AudioSettings, Mode, PlaytestCheck, Scene, SimStats, Tune, Weather, World,
   Color, Game, HeroState, Input, KeyEvent, KeyName, KeyScript, Kind, Move, PlaytestVerdict, RulesApi,
   RulesModule, Shape, SimEvent, SimState, SoundName, Thing, TouchEnemy, VerdictReason, Win,
 } from './types.js';

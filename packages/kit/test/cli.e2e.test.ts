@@ -129,6 +129,26 @@ describe('the sandpit command, installed from the tarball', () => {
     expect(JSON.parse(readFileSync(join(root, 'space-game', 'game.json'), 'utf8')).name).toBe('Space Game');
   });
 
+  it('lists the kinds and makes a new project of each kind', () => {
+    const listed = sandpit(['kinds', '--json']);
+    expect(listed.code).toBe(0);
+    const kinds = JSON.parse(listed.stdout) as { kind: string; title: string; line: string }[];
+    expect(kinds.map((k) => k.kind)).toEqual(['cat', 'space', 'maze', 'runner', 'catcher', 'bounce']);
+    const plain = sandpit(['kinds']).stdout.trim().split('\n');
+    expect(plain).toHaveLength(kinds.length);
+    expect(plain[3]).toBe(`runner: ${kinds[3]?.line}`);
+    expect(sandpit(['kinds', 'here']).code).toBe(2);
+
+    for (const { kind, title } of kinds) {
+      const dir = join(root, 'kinds', kind);
+      const out = sandpit(['new', dir, '--kind', kind]);
+      expect(out.code, kind).toBe(0);
+      expect(out.stdout.trim()).toBe(`made ${dir} from ${kind}`);
+      expect(JSON.parse(readFileSync(join(dir, 'game.json'), 'utf8')).name.toLowerCase()).toBe(title.toLowerCase());
+    }
+    expect(sandpit(['new', join(root, 'kinds', 'x'), '--kind', 'nope']).code).toBe(2);
+  });
+
   it('installs into the project, then builds and play-tests it', () => {
     if (npmInstall([tarball], game) && existsSync(join(game, 'node_modules', '@sandpit', 'kit', 'dist', 'runtime.js'))) {
       how.project = 'npm';

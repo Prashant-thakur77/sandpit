@@ -9,8 +9,9 @@ import {
   RulesLoadError, RulesTimeout, compileRules, confinedHost, messageOf, wallBudget,
 } from './sandbox.js';
 import type { Budget, CompiledRules } from './sandbox.js';
+import { runChecks } from './checks.js';
 import { createSim } from './sim.js';
-import type { Game, Input, KeyScript, PlaytestVerdict, VerdictReason } from './types.js';
+import type { Game, Input, KeyScript, PlaytestCheck, PlaytestVerdict, VerdictReason } from './types.js';
 
 export const STANDARD_STEPS = 600;
 export const WALL_MS = 5000;
@@ -145,6 +146,7 @@ export async function playtest(dir: string, opts: PlaytestOptions = {}): Promise
   let movedPx = 0;
   let hashChanges = 0;
   let checkedBuild = false;
+  let checks: PlaytestCheck[] | undefined;
   const verdict = (reason: VerdictReason, detail?: string): PlaytestVerdict => {
     const v: PlaytestVerdict = {
       works: reason === 'ok',
@@ -155,6 +157,7 @@ export async function playtest(dir: string, opts: PlaytestOptions = {}): Promise
       checkedBuild,
     };
     if (detail !== undefined) v.detail = detail;
+    if (checks !== undefined) v.checks = checks;
     return v;
   };
 
@@ -231,6 +234,16 @@ export async function playtest(dir: string, opts: PlaytestOptions = {}): Promise
   // 5 and 6. Did the hero move, and did the game change?
   if (standard.moved < 8) return verdict('hero-stuck');
   if (hashChanges < 10) return verdict('nothing-changed');
+
+  // 6b. The deeper checks: each mechanic, and a scripted player that tries to win.
+  try {
+    const result = runChecks(game, (g, s) => createSim(g, confinedHost(compiled, budget), s), seed, { hasRules: source !== null });
+    checks = result.checks;
+    if (result.fail) return verdict(result.fail.reason, result.fail.detail);
+  } catch (err) {
+    if (err instanceof RulesTimeout) return verdict('rules-error', 'rules.js took too long');
+    return verdict('threw', describe(err, 0, false).detail);
+  }
 
   // 7. The build.
   checkedBuild = true;

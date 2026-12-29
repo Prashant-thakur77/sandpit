@@ -27,14 +27,15 @@ describe('colours and shapes', () => {
     expect(toHex('Purple')).toBe(COLORS.purple);
   });
 
-  it('has 16 shapes', () => {
-    expect(SHAPES).toHaveLength(16);
+  it('has 33 shapes, each named once', () => {
+    expect(SHAPES).toHaveLength(33);
+    expect(new Set(SHAPES).size).toBe(33);
   });
 });
 
 describe('validateGame', () => {
-  it('accepts the three templates and fills defaults (K1)', () => {
-    expect(TEMPLATE_NAMES).toEqual(['cat', 'space', 'maze']);
+  it('accepts every template and fills defaults (K1)', () => {
+    expect(TEMPLATE_NAMES).toEqual(['cat', 'space', 'maze', 'runner', 'catcher', 'bounce']);
     for (const name of TEMPLATE_NAMES) {
       const result = validateGame(TEMPLATES[name]);
       expect(result.ok, name).toBe(true);

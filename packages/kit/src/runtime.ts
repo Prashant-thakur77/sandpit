@@ -2,10 +2,13 @@
 // and talks to the page around it with postMessage. It asks for no network.
 
 import { shade, toHex } from './colors.js';
+import { drawScene, drawWeather } from './scenery.js';
 import { FACING_SHAPES, drawShape } from './shapes.js';
 import type { DrawOptions, Pen } from './shapes.js';
 import { createSim } from './sim.js';
 import type { Sim } from './sim.js';
+import { audioPlan, musicNotes, soundNotes } from './sound.js';
+import type { Note } from './sound.js';
 import { GROUND_Y, STEP, WORLD_H, WORLD_W } from './types.js';
 import type { Game, Input, KeyEvent, KeyName, RulesModule, SoundName } from './types.js';
 
@@ -136,10 +139,15 @@ export function start(config: RuntimeConfig): RuntimeHandle {
     return { source: entry.source, width: entry.source.naturalWidth, height: entry.source.naturalHeight };
   };
 
+  // Sound stays off until the player presses a key or taps. One setting turns it all off.
+  const plan = audioPlan(game);
+  let musicOn = plan.music;
+  let musicNext = 0;
+  const loop = musicNotes(plan.tune);
   let audio: AudioContext | null = null;
   const buffers = new Map<SoundName, AudioBuffer>();
   const unlockAudio = (): void => {
-    if (audio || !game.sounds) return;
+    if (audio || !plan.on) return;
     const Ctor =
       (window as unknown as { AudioContext?: typeof AudioContext }).AudioContext ??
       (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
@@ -147,7 +155,7 @@ export function start(config: RuntimeConfig): RuntimeHandle {
     try {
       const made = new Ctor();
       audio = made;
-      for (const [name, path] of Object.entries(game.sounds) as [SoundName, string][]) {
+      for (const [name, path] of Object.entries(game.sounds ?? {}) as [SoundName, string][]) {
         const url = soundUrls[fileName(path)];
         if (!url) continue;
         made
@@ -161,16 +169,50 @@ export function start(config: RuntimeConfig): RuntimeHandle {
       audio = null;
     }
   };
+  const playNotes = (notes: Note[], from: number): void => {
+    if (!audio) return;
+    for (const note of notes) {
+      const at = from + note.at;
+      const tone = audio.createOscillator();
+      const level = audio.createGain();
+      tone.type = note.wave;
+      tone.frequency.setValueAtTime(note.from, at);
+      if (note.to !== note.from) tone.frequency.linearRampToValueAtTime(note.to, at + note.len);
+      level.gain.setValueAtTime(note.gain, at);
+      level.gain.linearRampToValueAtTime(0, at + note.len);
+      tone.connect(level);
+      level.connect(audio.destination);
+      tone.start(at);
+      tone.stop(at + note.len + 0.02);
+    }
+  };
   const playSound = (name: SoundName): void => {
-    const buffer = buffers.get(name);
-    if (!audio || !buffer) return;
+    if (!audio || !plan.on) return;
     try {
-      const node = audio.createBufferSource();
-      node.buffer = buffer;
-      node.connect(audio.destination);
-      node.start();
+      const buffer = buffers.get(name);
+      if (buffer) {
+        const node = audio.createBufferSource();
+        node.buffer = buffer;
+        node.connect(audio.destination);
+        node.start();
+        return;
+      }
+      playNotes(soundNotes(name, plan.pitch[name]), audio.currentTime);
     } catch {
       // Sound is a nicety. The game goes on without it.
+    }
+  };
+  // The music loop is laid down one turn at a time, a little ahead of the clock.
+  const playMusic = (): void => {
+    if (!audio || !plan.on || !musicOn) return;
+    try {
+      const now = audio.currentTime;
+      if (musicNext < now) musicNext = now + 0.05;
+      if (musicNext - now > 0.3) return;
+      playNotes(loop.notes, musicNext);
+      musicNext += loop.seconds;
+    } catch {
+      // Music is a nicety too.
     }
   };
 
@@ -351,6 +393,10 @@ export function start(config: RuntimeConfig): RuntimeHandle {
     c.rect(0, 0, WORLD_W, WORLD_H);
     c.clip();
 
+    if (game.world.scene) {
+      const slide = game.mode === 'runner' && sim ? sim.state.time * (game.world.pace ?? 200) : 0;
+      drawScene(pen, game.world.scene, sky, slide);
+    }
     c.fillStyle = ground;
     c.fillRect(0, GROUND_Y, WORLD_W, WORLD_H - GROUND_Y);
     c.fillStyle = shade(ground, 0.7);
@@ -359,6 +405,12 @@ export function start(config: RuntimeConfig): RuntimeHandle {
     const s = sim?.state;
     if (s && phase !== 'loading') {
       for (const thing of s.things) {
+        if (thing.kind === 'pit') {
+          // A hole in the ground.
+          c.fillStyle = shade(sky, 0.35);
+          c.fillRect(thing.x, GROUND_Y, thing.w, WORLD_H - GROUND_Y);
+          continue;
+        }
         // A thing faces the way it last moved.
         let seen = facing.get(thing.id);
         if (!seen) {
@@ -374,6 +426,14 @@ export function start(config: RuntimeConfig): RuntimeHandle {
           flip,
           image: thing.shape === 'drawing' ? imageFor(thing.drawing) : null,
         });
+        if (thing.text && thing.shape === 'sign') {
+          const size = Math.max(10, Math.min(18, thing.h * 0.26));
+          c.font = `bold ${size}px sans-serif`;
+          c.textAlign = 'center';
+          c.textBaseline = 'middle';
+          c.fillStyle = luminance(toHex(thing.color)) > 0.55 ? '#1a1a1a' : '#ffffff';
+          c.fillText(thing.text, thing.x + thing.w / 2, thing.y + thing.h * 0.33, thing.w * 0.9);
+        }
       }
       const hero = s.hero;
       const size = game.hero.size;
@@ -402,10 +462,13 @@ export function start(config: RuntimeConfig): RuntimeHandle {
         c.textBaseline = 'middle';
         c.fillText(s.said, bx + width / 2, by + 15, width - 12);
       }
+      if (game.world.weather) drawWeather(pen, game.world.weather, clock);
       text(c, `Lives ${Math.max(0, s.lives)}`, 12, 18, 20, inkOnSky, 'left');
-      text(c, `Score ${s.score}`, WORLD_W / 2, 18, 20, inkOnSky);
-      if (game.rules.win === 'survive') {
-        const left = Math.max(0, Math.ceil((game.rules.seconds ?? 30) - s.time - 1e-6));
+      const goal = game.rules.win === 'score' ? ` of ${game.rules.goal ?? 10}` : '';
+      text(c, `Score ${s.score}${goal}`, WORLD_W / 2, 18, 20, inkOnSky);
+      const limit = game.rules.win === 'survive' ? (game.rules.seconds ?? 30) : game.rules.timer;
+      if (limit !== undefined) {
+        const left = Math.max(0, Math.ceil(limit - s.time - 1e-6));
         text(c, `Time ${left}`, WORLD_W - 12, 18, 20, inkOnSky, 'right');
       }
     }
@@ -470,6 +533,7 @@ export function start(config: RuntimeConfig): RuntimeHandle {
       }
       if (acc >= STEP) acc = 0;
     }
+    if (phase === 'playing' && !isPaused()) playMusic();
     keyTimer += elapsed;
     if (keyTimer >= 1000) flushKeys();
     draw();
@@ -486,6 +550,9 @@ export function start(config: RuntimeConfig): RuntimeHandle {
     } else if (again) {
       event.preventDefault();
       if (finished()) restart();
+    } else if (event.code === 'KeyM' && !event.repeat) {
+      // M turns the music on and off while playing.
+      musicOn = !musicOn;
     }
   };
   const onKeyUp = (event: KeyboardEvent): void => {
@@ -554,6 +621,8 @@ export function start(config: RuntimeConfig): RuntimeHandle {
     if (!data || typeof data !== 'object' || typeof data.type !== 'string') return;
     if (data.type === 'sandpit:reset' || data.type === 'sandpit:restart') {
       restart();
+    } else if (data.type === 'sandpit:music') {
+      musicOn = typeof data['on'] === 'boolean' ? data['on'] : !musicOn;
     } else if (data.type === 'sandpit:pause') {
       parentPaused = typeof data['paused'] === 'boolean' ? data['paused'] : !parentPaused;
     } else if (data.type === 'sandpit:input') {

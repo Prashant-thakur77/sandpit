@@ -22,7 +22,7 @@ function recorder(): { pen: Pen; calls: Record<string, number> } {
 }
 
 describe('drawShape', () => {
-  it('draws each of the 16 shapes with at least one fill (K21)', () => {
+  it('draws each of the shapes with at least one fill (K21)', () => {
     for (const shape of SHAPES) {
       const { pen, calls } = recorder();
       expect(() => drawShape(pen, shape, 10, 20, 48, 48, 'orange', { time: 1.3 })).not.toThrow();

@@ -1,8 +1,8 @@
 // The deterministic simulation: fixed step, seeded random, plain boxes.
 
 import { validateThing } from './gameschema.js';
-import { GROUND_Y, MAX_THINGS, STEP, WORLD_H, WORLD_W } from './types.js';
-import type { Game, Input, RulesApi, RulesModule, SimEvent, SimState, Thing } from './types.js';
+import { DEFAULT_GOAL, DEFAULT_GROW, DEFAULT_PACE, GROUND_Y, MAX_THINGS, PACE_MAX, PACE_MIN, STEP, WORLD_H, WORLD_W } from './types.js';
+import type { Game, Input, RulesApi, RulesModule, SimEvent, SimState, SimStats, Thing } from './types.js';
 
 export const MAX_DT = 1 / 30;
 export const MAX_FALL = 1600;
@@ -32,6 +32,12 @@ export interface Sim {
   readonly steps: number;
   // The value of state.time when rules.js last called say, or -1.
   readonly saidAt: number;
+  // Counts of what happened so far, for the play-test.
+  readonly stats: SimStats;
+  // The id of the platform the hero stands on, or null.
+  readonly standingOn: string | null;
+  // How fast the run, the fall or the ball is right now. 0 in a game with no mode.
+  readonly pace: number;
   step(input: Partial<Input>, dt?: number): void;
   hash(): string;
   random(): number;
@@ -141,6 +147,14 @@ export function createSim(
   const random = mulberry32(seed);
   const size = game.hero.size;
   const events: SimEvent[] = [];
+  const mode = game.mode;
+  const stats: SimStats = { falls: 0, hits: 0, caught: 0, missed: 0, passed: 0, bounces: 0, drops: 0 };
+  const paceNow = (): number => {
+    if (!mode) return 0;
+    const start = game.world.pace ?? DEFAULT_PACE[mode];
+    const grow = game.world.grow ?? DEFAULT_GROW[mode];
+    return clamp(start + grow * state.time, PACE_MIN, PACE_MAX);
+  };
 
   const state = host.fresh<SimState>({
     hero: { x: game.hero.x, y: game.hero.y, vx: 0, vy: 0, onGround: false, facing: 1, hurtTimer: 0 },
@@ -161,15 +175,98 @@ export function createSim(
   let stand: Thing | null = null;
   let steps = 0;
   let saidAt = -1;
+  // True from the moment the hero drops below the ground into a pit.
+  let inPit = false;
+  // The way each bouncer is going.
+  const going = new WeakMap<object, { vx: number; vy: number }>();
 
   const heroBox = (): Box => ({ x: state.hero.x, y: state.hero.y, w: size, h: size });
+
+  const baseOf = (thing: Thing): { x: number; y: number } => {
+    let base = bases.get(thing);
+    if (!base) {
+      base = { x: thing.x, y: thing.y };
+      bases.set(thing, base);
+    }
+    return base;
+  };
+
+  // The ground is missing under the middle of the hero. A hero that was just hurt is safe for a moment.
+  const overPit = (): boolean => {
+    if (state.hero.hurtTimer > 0) return false;
+    const mid = state.hero.x + size / 2;
+    for (const thing of state.things) {
+      if (thing.kind === 'pit' && mid >= thing.x && mid <= thing.x + thing.w) return true;
+    }
+    return false;
+  };
+
+  const isHazard = (thing: Thing): boolean => thing.kind === 'enemy' || thing.kind === 'spike' || thing.kind === 'pit';
+  const isFaller = (thing: Thing): boolean => thing.kind === 'coin' || thing.kind === 'enemy' || thing.kind === 'spike';
+  const reach = (thing: Thing): number => (thing.move && thing.move.dx !== 0 ? thing.move.range : 0);
+
+  // Runner: a thing that left on the left comes back in on the right, with room to land between hazards.
+  const comeBack = (thing: Thing): void => {
+    const base = baseOf(thing);
+    let from = WORLD_W;
+    if (isHazard(thing)) {
+      const gap = clamp(paceNow() * 0.9, 180, 560);
+      for (const other of state.things) {
+        if (other === thing || !isHazard(other)) continue;
+        from = Math.max(from, baseOf(other).x + other.w + reach(other) + gap);
+      }
+    }
+    base.x = from + reach(thing) + random() * 160;
+    thing.x = base.x;
+  };
+
+  // Catcher: a thing starts again above the top, at a new place.
+  const dropAgain = (thing: Thing): void => {
+    const base = baseOf(thing);
+    const room = Math.max(0, WORLD_W - thing.w - reach(thing));
+    base.x = (thing.move && thing.move.dx === -1 ? reach(thing) : 0) + random() * room;
+    base.y = -thing.h - random() * 200;
+    thing.x = base.x;
+    thing.y = base.y;
+  };
+
+  // Bounce: the ball starts again from where the game put it, going up.
+  const launch = (thing: Thing, index: number): void => {
+    const base = baseOf(thing);
+    thing.x = base.x;
+    thing.y = base.y;
+    const pace = paceNow();
+    going.set(thing, { vx: (index % 2 === 0 ? 1 : -1) * pace * 0.6, vy: -pace * 0.8 });
+  };
+
+  // A coin was caught. Coins come back unless the game is won by getting them all.
+  const collect = (thing: Thing): void => {
+    state.score += thing.points ?? 1;
+    stats.caught += 1;
+    events.push('coin');
+    const stays = mode !== undefined && game.rules.win !== 'collect-all';
+    if (!stays) {
+      const at = state.things.indexOf(thing);
+      if (at >= 0) state.things.splice(at, 1);
+    } else if (mode === 'runner') {
+      comeBack(thing);
+    } else if (mode === 'catcher') {
+      dropAgain(thing);
+    } else {
+      const base = baseOf(thing);
+      base.x = random() * (WORLD_W - thing.w);
+      base.y = 40 + random() * 180;
+      thing.x = base.x;
+      thing.y = base.y;
+    }
+  };
 
   // Is the hero resting on something at the start?
   {
     const box = heroBox();
     const rests = (solid: Box): boolean =>
       Math.abs(box.y + box.h - solid.y) < 0.01 && box.x < solid.x + solid.w && box.x + box.w > solid.x;
-    if (rests(GROUND)) state.hero.onGround = true;
+    if (rests(GROUND) && !overPit()) state.hero.onGround = true;
     for (const thing of state.things) {
       if (thing.kind === 'platform' && rests(thing)) {
         state.hero.onGround = true;
@@ -215,15 +312,70 @@ export function createSim(
 
   host.attach(state, input, bridge);
 
-  const loseLife = (): void => {
+  // In a catcher or a bounce game the hero stays where it is when it is hurt.
+  const loseLife = (back = true): void => {
     state.lives -= 1;
     events.push('hurt');
     if (state.lives > 0) {
-      state.hero.x = game.hero.x;
-      state.hero.y = game.hero.y;
-      state.hero.vy = 0;
+      if (back) {
+        state.hero.x = game.hero.x;
+        state.hero.y = game.hero.y;
+        state.hero.vy = 0;
+        stand = null;
+      }
       state.hero.hurtTimer = 1.0;
-      stand = null;
+    }
+  };
+
+  // The ball of a bounce game: walls, platforms, the hero, coins and the ground.
+  const moveBouncer = (thing: Thing, index: number, dt: number): void => {
+    let v = going.get(thing);
+    if (!v) {
+      launch(thing, index);
+      v = going.get(thing) ?? { vx: 0, vy: -1 };
+    }
+    const pace = paceNow();
+    // Keep the pace, and never let the ball go flat.
+    const len = Math.hypot(v.vx, v.vy) || 1;
+    v.vx = (v.vx / len) * pace;
+    v.vy = (v.vy / len) * pace;
+    if (Math.abs(v.vy) < 0.35 * pace) {
+      v.vy = (v.vy > 0 ? 1 : -1) * 0.35 * pace;
+      v.vx = (v.vx < 0 ? -1 : 1) * Math.sqrt(pace * pace - v.vy * v.vy);
+    }
+    const beforeX = thing.x;
+    const beforeY = thing.y;
+    thing.x += v.vx * dt;
+    thing.y += v.vy * dt;
+    if (thing.x < 0) { thing.x = 0; v.vx = Math.abs(v.vx); }
+    if (thing.x + thing.w > WORLD_W) { thing.x = WORLD_W - thing.w; v.vx = -Math.abs(v.vx); }
+    if (thing.y < 0) { thing.y = 0; v.vy = Math.abs(v.vy); }
+    for (const other of [...state.things]) {
+      if (other === thing || !touches(thing, other)) continue;
+      if (other.kind === 'coin') {
+        collect(other);
+      } else if (other.kind === 'platform' || other.kind === 'enemy') {
+        if (beforeY + thing.h <= other.y + EPS) { thing.y = other.y - thing.h; v.vy = -Math.abs(v.vy); }
+        else if (beforeY >= other.y + other.h - EPS) { thing.y = other.y + other.h; v.vy = Math.abs(v.vy); }
+        else if (beforeX + thing.w <= other.x + EPS) { thing.x = other.x - thing.w; v.vx = -Math.abs(v.vx); }
+        else { thing.x = other.x + other.w; v.vx = Math.abs(v.vx); }
+        thing.x = clamp(thing.x, 0, WORLD_W - thing.w);
+      }
+    }
+    const hero = heroBox();
+    if (v.vy > 0 && touches(thing, hero) && beforeY + thing.h <= hero.y + hero.h / 2) {
+      // Where the ball lands on the hero steers it.
+      const rel = clamp((thing.x + thing.w / 2 - (hero.x + hero.w / 2)) / (hero.w / 2 + thing.w / 2), -1, 1);
+      v.vx = pace * 0.75 * rel;
+      v.vy = -Math.sqrt(Math.max(0, pace * pace - v.vx * v.vx));
+      thing.y = hero.y - thing.h;
+      stats.bounces += 1;
+      events.push('jump');
+    }
+    if (thing.y + thing.h >= GROUND_Y) {
+      stats.drops += 1;
+      loseLife(false);
+      launch(thing, index);
     }
   };
 
@@ -244,27 +396,52 @@ export function createSim(
     // 2. Time.
     state.time += dt;
 
-    // 3. Moving things.
+    // 3. Moving things. In a runner the world slides left, in a catcher things fall.
     let carryX = 0;
     let carryY = 0;
-    for (const thing of state.things) {
-      const move = thing.move;
-      if (!move || !(move.range > 0) || !(move.speed > 0)) continue;
-      let base = bases.get(thing);
-      if (!base) {
-        base = { x: thing.x, y: thing.y };
-        bases.set(thing, base);
+    const pace = paceNow();
+    let bouncerIndex = 0;
+    for (const thing of [...state.things]) {
+      if (mode === 'bounce' && thing.kind === 'bouncer') {
+        moveBouncer(thing, bouncerIndex, dt);
+        bouncerIndex += 1;
+        if (state.lives <= 0) break;
+        continue;
       }
-      const p = (state.time * move.speed) % (2 * move.range);
-      const off = p <= move.range ? p : 2 * move.range - p;
-      const nx = base.x + move.dx * off;
-      const ny = base.y + move.dy * off;
+      const slides = mode === 'runner' && thing.kind !== 'decor';
+      const falls = mode === 'catcher' && isFaller(thing);
+      const move = thing.move;
+      const moves = Boolean(move && move.range > 0 && move.speed > 0);
+      if (!slides && !falls && !moves) continue;
+      const base = baseOf(thing);
+      if (slides) base.x -= pace * dt;
+      if (falls) base.y += pace * dt;
+      let nx = base.x;
+      let ny = base.y;
+      if (move && moves) {
+        const p = (state.time * move.speed) % (2 * move.range);
+        const off = p <= move.range ? p : 2 * move.range - p;
+        nx += move.dx * off;
+        ny += move.dy * off;
+      }
       if (thing === stand) {
         carryX = nx - thing.x;
         carryY = ny - thing.y;
       }
       thing.x = nx;
       thing.y = ny;
+      if (slides && thing.kind !== 'flag' && base.x + thing.w + reach(thing) < 0) {
+        if (isHazard(thing)) {
+          state.score += 1;
+          stats.passed += 1;
+        }
+        if (thing === stand) stand = null;
+        comeBack(thing);
+      }
+      if (falls && thing.y + thing.h >= GROUND_Y) {
+        if (thing.kind === 'coin') stats.missed += 1;
+        dropAgain(thing);
+      }
     }
 
     // 4. A platform carries the hero that stands on it.
@@ -314,12 +491,19 @@ export function createSim(
         hero.vy = 0;
       }
     };
-    settle(GROUND, null);
+    if (!inPit && hero.y + size > GROUND_Y + 8 && overPit()) inPit = true;
+    if (!inPit && !overPit()) settle(GROUND, null);
     for (const thing of state.things) {
       if (thing.kind === 'platform') settle(thing, thing);
     }
     hero.onGround = landed;
     stand = landed ? landedOn : null;
+    // A hero that fell out of the bottom of the world loses a life.
+    if (hero.y > WORLD_H) {
+      inPit = false;
+      stats.falls += 1;
+      loseLife();
+    }
 
     // 7. The blink after losing a life runs down.
     hero.hurtTimer = Math.max(0, hero.hurtTimer - dt);
@@ -328,16 +512,22 @@ export function createSim(
     for (const thing of [...state.things]) {
       if (state.lives <= 0) break;
       if (!touches(heroBox(), thing)) continue;
+      const stay = mode === 'catcher' || mode === 'bounce';
       if (thing.kind === 'coin') {
-        const at = state.things.indexOf(thing);
-        if (at >= 0) state.things.splice(at, 1);
-        state.score += thing.points ?? 1;
-        events.push('coin');
+        collect(thing);
       } else if (thing.kind === 'spike') {
-        if (hero.hurtTimer <= 0) loseLife();
+        if (hero.hurtTimer <= 0) {
+          stats.hits += 1;
+          loseLife(!stay);
+        }
+        if (mode === 'catcher') dropAgain(thing);
       } else if (thing.kind === 'enemy') {
         if (game.rules.touchEnemy === 'lose-life') {
-          if (hero.hurtTimer <= 0) loseLife();
+          if (hero.hurtTimer <= 0) {
+            stats.hits += 1;
+            loseLife(!stay);
+          }
+          if (mode === 'catcher') dropAgain(thing);
         } else if (game.rules.touchEnemy === 'bounce') {
           hero.vy = -0.6 * game.hero.jump;
           hero.onGround = false;
@@ -359,6 +549,12 @@ export function createSim(
       if (!state.things.some((t) => t.kind === 'coin')) state.won = true;
     } else if (game.rules.win === 'survive') {
       if (state.time >= (game.rules.seconds ?? 30) - EPS) state.won = true;
+    } else if (game.rules.win === 'score') {
+      if (state.score >= (game.rules.goal ?? DEFAULT_GOAL)) state.won = true;
+    }
+    // The timer ran out before the game was won.
+    if (!state.won && !state.lost && game.rules.timer !== undefined && state.time >= game.rules.timer - EPS) {
+      state.lost = true;
     }
     if (state.lost) events.push('lose');
     else if (state.won) events.push('win');
@@ -387,6 +583,13 @@ export function createSim(
     },
     get saidAt() {
       return saidAt;
+    },
+    stats,
+    get standingOn() {
+      return stand && state.things.includes(stand) ? stand.id : null;
+    },
+    get pace() {
+      return paceNow();
     },
     step,
     hash,
