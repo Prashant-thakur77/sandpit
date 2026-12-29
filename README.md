@@ -106,7 +106,7 @@ On the stand-in the slider copies a saved folder back, so its row wins by constr
 
 Going back by a memory, on the laptop stand-in with a local index in place of Pinecone: the right version was the top answer for <!-- claim:laptop-stand-in.memory.fused.rank-one -->6 of 15<!-- /claim --> outside phrases and was among the three shown for <!-- claim:laptop-stand-in.memory.fused.in-three -->10 of 15<!-- /claim -->. It went straight to a version for <!-- claim:laptop-stand-in.memory.fused.jumped -->3 of 15<!-- /claim -->, and that version was the wrong one for <!-- claim:laptop-stand-in.memory.fused.jumped-wrong -->2 of 15<!-- /claim -->. Most of its jumps were wrong. That is a poor result and we are keeping it.
 
-Sentences with no model, on the laptop stand-in: plain rules made a working change for <!-- claim:laptop-stand-in.paths.outside.rule -->6 of 40<!-- /claim --> sentences from an outside writer, and <!-- claim:laptop-stand-in.paths.outside.needs-helper -->27<!-- /claim --> would need the model.
+Sentences with no model, on the laptop stand-in: plain rules made a working change for <!-- claim:laptop-stand-in.paths.outside.rule -->7 of 40<!-- /claim --> sentences from an outside writer, and <!-- claim:laptop-stand-in.paths.outside.needs-helper -->25<!-- /claim --> would need the model.
 
 Everything else is in [docs/EVAL.md](docs/EVAL.md): the full tables, the controls, the timings, what went wrong and what is still owed on a real Sprite. `pnpm claims` recomputes every measured result on this page (the numbers inside claim markers) from the files in `docs/evidence/` and fails if one differs. It does not check plain facts such as the Node version or the port.
 
