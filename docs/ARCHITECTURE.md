@@ -228,3 +228,25 @@ Open points, all unverified:
 checkpoints as copies of that folder. `SANDPIT_CONNECTORS=local` uses stand-ins for hearing,
 memory, the folder and the model. It runs the same Line and pit code with no account. Results
 from it are labelled "laptop stand-in" everywhere and say nothing about Sprites.
+
+## Seeing what happens
+
+The Line writes each step it takes as one event: the sentence coming in, the filter, the sort,
+the budget check, each save, the path, each builder turn, the play-test, the new dot, a wreck,
+a restore, a copy, a memory search, a folder upload and each partner call. An event has a time,
+a kind, the machine, the dot and how long the step took. It never holds sound, a key or a
+visitor id. `packages/core/src/hoodevents.ts` decides what an event may hold, who may see it
+and when a step counts as slow. The newest 2000 events are kept in the Line's database.
+
+- `/hood` shows the machines, the saves beside their dots, the saves used this minute, the
+  partner calls, the last change as bars and the feed as it happens. A guest sees the events
+  of their own guest machine. The child's machine and the Notebook are not in a guest's view.
+- "Look inside" on a dot shows the sentence, the path, the cost, what changed in plain words
+  and what the play-test looked at. `packages/core/src/gamediff.ts` words the change from the
+  two settings files. A failed play-test is shown as failed.
+- `/compare` puts two dots side by side with the words for what changed between them.
+- `GET /api/health` gives the version, the modes, where the Line runs, the uptime and the
+  counts of dots and events. `pnpm doctor` checks a checkout and prints one line a check.
+- "Start a new game" lists the kinds the kit offers. Each game gets a machine and a line of
+  its own, and the older games stay on the "My games" list. The rules are in
+  `packages/core/src/kinds.ts`.

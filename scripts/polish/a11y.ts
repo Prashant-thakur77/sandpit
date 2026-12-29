@@ -10,7 +10,7 @@ import { resolve } from 'node:path';
 import { openBrowser, sleep, startDemoLine } from '../capture/lib.js';
 import type { Page } from '../capture/lib.js';
 
-export const PAGES = (process.env.SANDPIT_A11Y_PAGES ?? '/,/try,/notebook,/acts,/proof,/grown-ups,/replay,/sweater').split(',');
+export const PAGES = (process.env.SANDPIT_A11Y_PAGES ?? '/,/try,/notebook,/acts,/proof,/grown-ups,/replay,/sweater,/hood,/compare').split(',');
 export const TAB_STOPS = 10;
 
 export interface PageProblem { page: string; rule: string; what: string }
