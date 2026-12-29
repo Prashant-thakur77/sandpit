@@ -75,6 +75,15 @@ export function GameFrame({ scope, reloadKey, title, cover, coverBusy, children,
   );
 }
 
+/** Turns the game's music on or off. The game keeps the setting; the M key in the game does the same. */
+export function MusicSwitch({ onToggle }: { onToggle(): void }) {
+  return (
+    <p className="music-switch">
+      <Button onClick={onToggle}>{C.musicSwitch}</Button> <span className="soft small">{C.musicHint}</span>
+    </p>
+  );
+}
+
 export function TouchPad({ onInput, always }: { onInput(key: Key, down: boolean): void; always?: boolean }) {
   const b = (key: Key, label: string, glyph: ReactNode) => (
     <button

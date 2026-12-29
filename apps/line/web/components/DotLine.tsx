@@ -16,9 +16,11 @@ export interface DotLineProps {
   dots: DotView[]; current: number | null; busy: boolean; lit: number[]; fallen: boolean; castle: CastleState;
   workSprite?: string | undefined; error?: unknown; loading?: boolean; allowKeep?: boolean; verdictReason?: string | undefined;
   onGo(dot: DotView, keep: string[]): void; onBusyPull(): void; onEdge(text: string): void;
+  /** Opens the "Look inside" panel for a dot. */
+  onInside?: ((dot: DotView) => void) | undefined;
 }
 
-export function DotLine({ dots, current, busy, lit, fallen, castle, workSprite, allowKeep, verdictReason, onGo, onBusyPull, onEdge }: DotLineProps) {
+export function DotLine({ dots, current, busy, lit, fallen, castle, workSprite, allowKeep, verdictReason, onGo, onBusyPull, onEdge, onInside }: DotLineProps) {
   const { look, calm } = useApp();
   const [open, setOpen] = useState<number | null>(null);
   const [hover, setHover] = useState<number | null>(null);
@@ -186,7 +188,7 @@ export function DotLine({ dots, current, busy, lit, fallen, castle, workSprite, 
           ) : null}
           <div className="row">
             {shownDot.id !== current || fallen ? <Button kind="primary" ref={goRef} disabled={false} onClick={() => send(shownDot)}>{C.goHere}</Button> : <span className="soft">{C.here}</span>}
-            <Link className="btn btn-quiet" href={`/dot/${shownDot.id}`}>{C.openDot}</Link>
+            {onInside ? <Button onClick={() => { const d = shownDot; setOpen(null); setHover(null); onInside(d); }}>{C.lookInside}</Button> : <Link className="btn btn-quiet" href={`/dot/${shownDot.id}`}>{C.openDot}</Link>}
           </div>
         </div>
       ) : null}

@@ -199,7 +199,7 @@ export function Shell({ children, gameName, nameIsHeading, line, guest, badge, c
   const path = usePath();
   useEffect(() => { setMenu(false); }, [path]);
   useEffect(() => { document.title = title ? `${title} - Sandpit` : 'Sandpit'; }, [title]);
-  const links: [string, string][] = STATIC ? [['/', A.siteNavHome], ['/replay', A.replayTitle], ['/proof', C.navProof]] : [['/', C.navHome], ['/notebook', C.navNotebook], ['/acts', C.navActs], ['/try', C.navTry], ['/proof', C.navProof], ['/grown-ups', C.navGrownUps]];
+  const links: [string, string][] = STATIC ? [['/', A.siteNavHome], ['/replay', A.replayTitle], ['/proof', C.navProof]] : [['/', C.navHome], ['/notebook', C.navNotebook], ['/acts', C.navActs], ['/try', C.navTry], ['/hood', C.navHood], ['/proof', C.navProof], ['/grown-ups', C.navGrownUps]];
   return (
     <div className={`page${child ? ' page-child' : ' page-adult'}`}>
       <a className="skip" href={child ? '#talk' : '#main'}>{child ? C.skip : 'Skip to the page'}</a>

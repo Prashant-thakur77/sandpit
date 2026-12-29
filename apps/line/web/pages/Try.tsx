@@ -3,8 +3,9 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { ApiError, childText, get, post } from '../api';
 import type { DotView, Left, Verdict } from '../api';
 import { DotLine } from '../components/DotLine';
+import { InsidePanel } from '../components/Inside';
 import { Sandcastle, useCastle } from '../components/draw';
-import { FolderPanel, GameFrame, TouchPad } from '../components/game';
+import { FolderPanel, GameFrame, MusicSwitch, TouchPad } from '../components/game';
 import type { FrameHandle } from '../components/game';
 import { MemoryTab, TerminalPane, WreckButton } from '../components/guest';
 import type { Listings } from '../components/guest';
@@ -33,6 +34,7 @@ export function TryPage() {
   const [scope, setScope] = useState<string | null>(null);
   const s = useSession(phase === 'session' ? scope : null);
   const [tab, setTab] = useState('heard');
+  const [inside, setInside] = useState<DotView | null>(null);
   const [left, setLeft] = useState<Left | null>(null);
   const [mine, setMine] = useState<Listings>({});
   const [twin, setTwin] = useState<Listings | null>(null);
@@ -256,6 +258,7 @@ export function TryPage() {
             {!s.moving && !working ? <><p>{A.wreckHint}</p>{backTo ? <Button kind="primary" disabled={s.busy} onClick={() => { void s.go(backTo, 'button'); }}>{C.goBackWorked}</Button> : null}</> : null}
           </GameFrame>
           <TouchPad onInput={(key, down) => frame.current?.send({ type: 'sandpit:input', key, down })} />
+          <MusicSwitch onToggle={() => frame.current?.send({ type: 'sandpit:music' })} />
           <SentenceBox id="talk" label={A.sayLabel} placeholder={A.sayPlaceholder} busy={s.busy || noChanges} note={noChanges ? `${A.goesUsed} ${A.stillBack}` : s.note || undefined} onSay={(t) => { void s.say(t); }} />
           {s.error ? <p className="error panel" role="alert">{s.error}</p> : null}
           {s.status ? <p className="status" role="status">{s.status}</p> : null}
@@ -280,7 +283,7 @@ export function TryPage() {
           <h2 id="line-h">{C.lineHead}</h2>
           {!line ? <Calm loading /> : (
             <DotLine dots={dots} current={line.current} busy={s.busy} lit={s.lit} fallen={fallen} castle={castle} workSprite={line.game?.sprite} verdictReason={line.verdict?.reason}
-              onGo={goDot} onBusyPull={() => s.setStatus(C.waitPull)} onEdge={s.setStatus} />
+              onGo={goDot} onBusyPull={() => s.setStatus(C.waitPull)} onEdge={s.setStatus} onInside={setInside} />
           )}
           <p className="line-count" role="status">{s.moving ?? (line && cur ? C.lineCount(dots.length, cur.seq) : '')}</p>
         </div>
@@ -291,6 +294,9 @@ export function TryPage() {
         </div>
       </section>
       {s.receipt ? <ReceiptCard receipt={s.receipt} seq={dots.find((d) => d.id === s.receipt?.toDot)?.seq} sentence={dots.find((d) => d.id === s.receipt?.toDot)?.sentence} byMemory={s.byMemory !== null} /> : null}
+
+      {inside ? <InsidePanel dot={inside} others={dots} onClose={() => setInside(null)} /> : null}
+      <p><Link href="/hood">{A.hoodTitle}</Link>: {A.hoodLeadGuest}</p>
 
       <TerminalPane mine={mine} twin={twin} />
 

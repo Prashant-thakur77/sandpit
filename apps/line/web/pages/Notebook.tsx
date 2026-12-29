@@ -5,6 +5,7 @@ import words from '../../../../packages/core/data/childwords.json';
 import { ApiError, get, post } from '../api';
 import type { DotView, LineView, Verdict } from '../api';
 import { RankTable } from '../components/guest';
+import { InsideBody } from '../components/Inside';
 import { C } from '../copy/child';
 import { day, when } from '../lineState';
 import { Badge, Button, Calm, Link, Shell, WhereBadge, useLoad } from '../ui';
@@ -129,6 +130,7 @@ export function DotPage({ id }: { id: string }) {
         <p className={works ? 'is-works' : 'is-broken'}><b>{works ? C.dotWorks : C.dotBroken}</b>{reasonText ? ` ${reasonText}` : ''}</p>
         {d.kind === 'night' ? <p className="soft">{C.dotNight}</p> : null}
         <p>{path ? `${C.pathName[path] ?? path}. ` : ''}{ms !== null ? `${C.rowTook} ${(ms / 1000).toFixed(1)} seconds. ` : ''}{usd !== null && usd > 0 ? `Cost: ${usd.toFixed(3)} US dollars (estimate).` : ''}</p>
+        <section className="panel"><h2>{C.lookInside}</h2><InsideBody id={Number(d.id ?? id)} others={lineDots} /></section>
         <section className="panel"><h2>{C.dotDid}</h2>{str(d, 'summary') ? <p>{str(d, 'summary')}</p> : null}{steps.length ? <ol>{steps.map((s, i) => <li key={i}>{s}</li>)}</ol> : <p className="soft">No steps were kept for this one.</p>}</section>
         <section className="panel"><h2>{C.dotCheck}</h2>
           {verdict ? (

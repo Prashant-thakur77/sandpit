@@ -17,6 +17,7 @@ interface Frame {
   line?: LineView; terminal?: { mine?: string; twin?: string | null }; receipt?: Receipt; playable?: string | null;
   verdict?: { mine?: { works?: boolean; reason?: string } };
   result?: { phrase?: string; hits?: Hit[]; versions?: { name: string; sentence?: string }[]; standIn?: boolean };
+  hood?: { kind: string; label?: string; text: string; ms: number | null; ok: boolean };
 }
 interface Recording { recorded_at?: string; where?: string; events?: Frame[] }
 
@@ -95,6 +96,8 @@ export function ReplayPlayer() {
   const folder = [...recent].reverse().find((f) => f.kind === 'folder')?.result;
   const steps = frames.map((f, i) => ({ f, i, label: stepLabel(f) })).filter((s): s is { f: Frame; i: number; label: string } => s.label !== null && s.label !== '');
   const nowIndex = seen.length - 1;
+  // Under the hood: what the Line wrote down, up to the step being played. The newest are shown, newest last.
+  const hood = seen.filter((f) => f.kind === 'hood' && f.hood).slice(-12);
   const nowShown = [...steps].reverse().find((s) => s.i <= nowIndex)?.i ?? -1;
   return (
     <div className="replay">
@@ -158,6 +161,18 @@ export function ReplayPlayer() {
               </li>
             ))}
           </ol>
+          <h2 className="replay-hood-h">{A.replayHood}</h2>
+          <p className="soft small">{A.replayHoodLead}</p>
+          {hood.length === 0 ? <p className="soft">{A.replayHoodNone}</p> : (
+            <ol className="replay-hood" aria-label={A.replayHood}>
+              {hood.map((f, i) => (
+                <li key={`${f.t}-${i}`} className={f.hood?.ok === false ? 'is-failed' : undefined}>
+                  <span className="mono">{secs(f.t)} s</span> <b>{f.hood?.label ?? f.hood?.kind}</b>{f.hood?.ok === false ? ` (${A.hoodFail})` : ''}{typeof f.hood?.ms === 'number' ? <span className="mono"> {f.hood.ms} ms</span> : null}
+                  <span className="replay-hood-text">{f.hood?.text}</span>
+                </li>
+              ))}
+            </ol>
+          )}
         </div>
       </div>
     </div>

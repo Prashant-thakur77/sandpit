@@ -4,7 +4,9 @@ import { ApiError } from '../api';
 import type { DotView } from '../api';
 import { DotLine } from '../components/DotLine';
 import { Sandcastle, useCastle } from '../components/draw';
-import { FolderPanel, GameFrame, SideBySide, TouchPad } from '../components/game';
+import { FolderPanel, GameFrame, SideBySide, MusicSwitch, TouchPad } from '../components/game';
+import { GamesPanel } from '../components/games';
+import { InsidePanel } from '../components/Inside';
 import type { FrameHandle } from '../components/game';
 import { HeardWords, HoldToTalk, ReceiptCard, ReviewCard, SentenceBox, Steps, micPossible } from '../components/talk';
 import { C } from '../copy/child';
@@ -21,6 +23,7 @@ export function ChildPage() {
   const [micGone, setMicGone] = useState(() => !micPossible());
   const [skipOffers, setSkipOffers] = useState<number[]>([]);
   const [known, setKnown] = useState<string[]>([]);
+  const [inside, setInside] = useState<DotView | null>(null);
   const box = useRef<HTMLInputElement>(null);
   const frame = useRef<FrameHandle>(null);
   const sides = useRef<{ keys(which: 'a' | 'b'): unknown[] }>(null);
@@ -92,6 +95,7 @@ export function ChildPage() {
                   </GameFrame>
                 ) : null}
                 <TouchPad onInput={(key, down) => frame.current?.send({ type: 'sandpit:input', key, down })} />
+          <MusicSwitch onToggle={() => frame.current?.send({ type: 'sandpit:music' })} />
               </div>
               <div id="panel-folder" role="tabpanel" hidden={tab !== 'folder'}>
                 {tab === 'folder' ? <FolderPanel scope="me" line={line} guest={false} reloadKey={s.gameKey} /> : null}
@@ -131,7 +135,7 @@ export function ChildPage() {
             <h2 id="line-h">{C.lineHead}</h2>
             {!line ? (s.lineErr ? <p className="soft">{C.lineEmpty}</p> : <Calm loading />) : (
               <DotLine dots={dots} current={line.current} busy={s.busy} lit={s.lit} fallen={fallen} castle={castle} workSprite={line.game?.sprite} allowKeep verdictReason={line.verdict?.reason}
-                onGo={goDot} onBusyPull={() => s.setStatus(C.waitPull)} onEdge={s.setStatus} />
+                onGo={goDot} onBusyPull={() => s.setStatus(C.waitPull)} onEdge={s.setStatus} onInside={setInside} />
             )}
             <p className="line-count" role="status">
               {s.moving ?? (line && cur ? C.lineCount(dots.length, cur.seq) : '')}
@@ -140,6 +144,7 @@ export function ChildPage() {
             </p>
           </div>
           {!working && backTo ? <Button kind="primary" className="line-back" disabled={s.busy} onClick={goBack}>{C.goBackWorked}</Button> : null}
+          {cur && !inside ? <Button className="line-inside" onClick={() => setInside(cur)}>{C.lookInside}</Button> : null}
         </section>
         {s.receipt ? (
           <div className="receipt-row">
@@ -147,6 +152,8 @@ export function ChildPage() {
           </div>
         ) : null}
       </div>
+      {line ? <GamesPanel busy={s.busy} onChanged={() => { location.assign('/'); }} /> : null}
+      {inside ? <InsidePanel dot={inside} others={dots} onClose={() => setInside(null)} full /> : null}
     </Shell>
   );
 }
