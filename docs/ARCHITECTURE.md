@@ -246,7 +246,7 @@ and when a step counts as slow. The newest 2000 events are kept in the Line's da
   two settings files. A failed play-test is shown as failed.
 - `/compare` puts two dots side by side with the words for what changed between them.
 - `GET /api/health` gives the version, the modes, where the Line runs, the uptime and the
-  counts of dots and events. `pnpm doctor` checks a checkout and prints one line a check.
+  counts of dots and events. `pnpm checkup` checks a checkout and prints one line a check.
 - "Start a new game" lists the kinds the kit offers. Each game gets a machine and a line of
   its own, and the older games stay on the "My games" list. The rules are in
   `packages/core/src/kinds.ts`.

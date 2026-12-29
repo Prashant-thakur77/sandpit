@@ -1,4 +1,4 @@
-// pnpm doctor: checks that this checkout can run Sandpit, and prints one plain line for each check.
+// pnpm checkup: checks that this checkout can run Sandpit, and prints one plain line for each check.
 // A needed check that fails makes the exit code 1. A note never does.
 // Connector ids and keys are named when set. Their values are never read into a line.
 import { existsSync } from 'node:fs';
@@ -150,7 +150,7 @@ export async function runDoctor(options: { env?: Env; repoDir?: string; print?: 
   const driver = env.SANDPIT_DRIVER || 'local';
   add(checkControl(driver, driver === 'sprites' && modes.ok ? await controlProbe(env) : { ran: false }));
   const code = exitCode(checks);
-  print(code === 0 ? 'doctor: all needed checks passed' : 'doctor: a needed check failed');
+  print(code === 0 ? 'checkup: all needed checks passed' : 'checkup: a needed check failed');
   return { checks, code };
 }
 

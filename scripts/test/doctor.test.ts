@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { join, resolve } from 'node:path';
 import { BUILD_FILES, checkBuild, checkConnections, checkControl, checkModes, checkNode, checkPort, checkStart, exitCode, line, runDoctor, wantedPort } from '../doctor.js';
 
-describe('pnpm doctor', () => {
+describe('pnpm checkup', () => {
   it('wants Node 22 or newer', () => {
     expect(checkNode('v22.0.0').ok).toBe(true);
     expect(checkNode('v24.10.0').ok).toBe(true);

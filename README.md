@@ -136,5 +136,5 @@ Sandpit makes no claim about any child-privacy law. All sample data is made up a
 | `pnpm test` | The test suite, offline |
 | `pnpm claims` | Recomputes every measured result and checks this page |
 | `pnpm polish` | Checks the wording, the reading level, colour contrast and the pages |
-| `pnpm doctor` | Checks that this checkout can run: Node, the build, the port, the modes and a Line that starts and stops |
+| `pnpm checkup` | Checks that this checkout can run: Node, the build, the port, the modes and a Line that starts and stops |
 | `pnpm capture` | Records the pictures on this page from the laptop demo |
