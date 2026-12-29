@@ -2,7 +2,7 @@
 // Everything is made from the environment that is passed in; this file reads no global state.
 import { execFile } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
-import { existsSync, linkSync, lstatSync, mkdirSync, readFileSync, readdirSync, renameSync, writeFileSync } from 'node:fs';
+import { existsSync, linkSync, lstatSync, mkdirSync, readFileSync, readdirSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -14,6 +14,8 @@ import type { OpsLimiter, PlaytestVerdict, PriceTable, Where } from '@sandpit/co
 import { createDriverFromEnv } from '@sandpit/drivers';
 import type { SpriteDriver } from '@sandpit/drivers';
 import { openDb } from './db.js';
+import { callEvent, createEvents, watchDriver, watchLimiter } from './events.js';
+import type { Events } from './events.js';
 import type { Db, GameRow } from './db.js';
 import { createPitClient } from './pit.js';
 import type { Pit } from './pit.js';
@@ -55,6 +57,10 @@ export interface World {
   connectors: Connectors;
   limiter: OpsLimiter;
   pit: Pit;
+  /** The event feed of "Under the hood". */
+  events: Events;
+  /** When this world was made, in milliseconds. */
+  startedAt: number;
   /** The time now, as an ISO string. */
   now(): string;
   /** The name of the child's starting Sprite. */
@@ -70,7 +76,7 @@ export interface World {
   /** Makes sure the Sprite exists with golden content, a running pit, the `golden` checkpoint, a game and its start dot. */
   ensurePit(name: string, alias?: string): Promise<GameRow>;
   /** Play-tests a running machine and makes the `start` dot of a game. With no checkpoint id given, one is taken as `d<id>`. */
-  startDot(game: GameRow, checkpointId?: string): Promise<number>;
+  startDot(game: GameRow, checkpointId?: string, sentence?: string): Promise<number>;
   /** Takes a checkpoint through the driver (and so through the ops limiter). */
   checkpoint(name: string, id: string, comment?: string): Promise<void>;
   /** The secret that signs the parent session: SANDPIT_SESSION_SECRET, or one made once into SANDPIT_DATA/secret. */
@@ -81,6 +87,9 @@ export interface World {
   keepPlayable(gameId: number, dotId: number, bytes: Uint8Array): Promise<void>;
   /** That copy, or null when there is none. */
   keptPlayable(gameId: number): Uint8Array | null;
+  /** Keeps the packed game of one dot on the Line, so a dot can be played beside another without moving any machine. */
+  keepDotPlayable(dotId: number, bytes: Uint8Array): void;
+  dotPlayable(dotId: number): Uint8Array | null;
   close(): Promise<void>;
 }
 
@@ -90,7 +99,7 @@ export function repoRoot(): string {
   return fileURLToPath(new URL('../../..', import.meta.url)).replace(/\/$/u, '');
 }
 
-function connectorsFromEnv(env: Env, dataDir: string, repoDir: string, db: Db, now: () => string): Connectors {
+function connectorsFromEnv(env: Env, dataDir: string, repoDir: string, db: Db, now: () => string, events: Events): Connectors {
   const mode = (MODES as readonly string[]).includes(env.SANDPIT_CONNECTORS ?? '') ? (env.SANDPIT_CONNECTORS as ConnectorMode) : 'local';
   const config: ConnectorsConfig = {
     mode,
@@ -102,6 +111,7 @@ function connectorsFromEnv(env: Env, dataDir: string, repoDir: string, db: Db, n
       try {
         db.insertCall({ at: now(), provider: call.provider, op: call.op, status: call.status, ms: call.ms, standIn: call.standIn });
       } catch { /* a count that cannot be written never stops the call */ }
+      callEvent(events, call);
     },
   };
   if (env.SANDPIT_GATEWAY) config.gatewayBase = env.SANDPIT_GATEWAY;
@@ -140,9 +150,11 @@ export function createWorld(options: WorldOptions): World {
   mkdirSync(dataDir, { recursive: true });
   const alias = env.SANDPIT_ALIAS || 'sample';
   const pitMjs = join(repoDir, 'apps', 'pit', 'dist', 'pit.mjs');
-  const limiter = options.limiter ?? createOpsLimiter();
   const db = openDb(join(dataDir, 'line.db'));
   const now = options.now ?? (() => new Date().toISOString());
+  const events = createEvents(db, now);
+  // Every wait for a free slot, and every save, restore and copy, is written to the feed as it happens.
+  const limiter = watchLimiter(options.limiter ?? createOpsLimiter(), events);
   let secret: string | null = null;
 
   const base = createDriverFromEnv({ ...env, SANDPIT_DATA: dataDir }, {
@@ -157,8 +169,8 @@ export function createWorld(options: WorldOptions): World {
       return ['line', `pit-${alias}`, `pit-${alias}-ahead`, 'guest-1', 'guest-2', 'guest-git', ...sprites, ...[`pit-${alias}`, ...sprites].map((s) => `${s}-b`)];
     },
   });
-  const driver = options.wrapDriver ? options.wrapDriver(base) : base;
-  const made = connectorsFromEnv(env, dataDir, repoDir, db, now);
+  const driver = watchDriver(options.wrapDriver ? options.wrapDriver(base) : base, events);
+  const made = connectorsFromEnv(env, dataDir, repoDir, db, now, events);
   const connectors = options.wrapConnectors ? options.wrapConnectors(made) : made;
   const pit = createPitClient(driver);
 
@@ -222,7 +234,7 @@ export function createWorld(options: WorldOptions): World {
     port: Number(env.SANDPIT_PORT || 8787),
     maxSprites: Number(env.SANDPIT_MAX_SPRITES || 8),
     where: driver.where,
-    db, driver, connectors, limiter, pit, now,
+    db, driver, connectors, limiter, pit, now, events, startedAt: Date.now(),
     pitName: () => `pit-${alias}`,
 
     async lock(scope, what, waitMs = 0) {
@@ -302,7 +314,7 @@ export function createWorld(options: WorldOptions): World {
       return db.game(game.id) as GameRow;
     },
 
-    async startDot(game, given) {
+    async startDot(game, given, said) {
       const t0 = Date.now();
       let verdict: PlaytestVerdict;
       try {
@@ -310,9 +322,10 @@ export function createWorld(options: WorldOptions): World {
       } catch {
         verdict = { works: false, reason: 'threw', detail: 'the pit did not answer', movedPx: 0, hashChanges: 0, ms: 0, checkedBuild: false };
       }
-      const sha = (await pit.state(game.sprite).catch(() => null))?.files.find((f) => f.path === 'game.json')?.sha256;
+      const state = await pit.state(game.sprite).catch(() => null);
+      const sha = state?.files.find((f) => f.path === 'game.json')?.sha256;
       const id = db.nextDotId();
-      const sentence = 'a cat game';
+      const sentence = said ?? 'a cat game';
       const checkpointId = given ?? `d${id}`;
       if (given === undefined) await world.checkpoint(game.sprite, checkpointId, sentence);
       db.tx(() => {
@@ -324,7 +337,17 @@ export function createWorld(options: WorldOptions): World {
         db.setGame(game.id, { currentDot: id });
         db.kvSet(`at:${game.sprite}`, String(id));
         if (sha) db.kvSet(`sha:${id}`, sha);
+        // The settings and the file list of the dot, for "Look inside".
+        if (state) {
+          db.kvSet(`game:${id}`, JSON.stringify(state.game));
+          db.kvSet(`files:${id}`, JSON.stringify(state.files.slice(0, 400)));
+        }
       });
+      events.emit({ kind: 'dot', scope: game.alias === alias ? 'me' : 'line', sprite: game.sprite, dotId: id, ok: verdict.works, text: `The start dot: ${sentence}.` });
+      if (verdict.works) {
+        const packed = await pit.pack(game.sprite).catch(() => null);
+        if (packed) world.keepDotPlayable(id, packed);
+      }
       return id;
     },
 
@@ -354,6 +377,24 @@ export function createWorld(options: WorldOptions): World {
 
     keptPlayable(gameId) {
       const file = join(dataDir, 'playables', `${gameId}.html`);
+      return existsSync(file) ? new Uint8Array(readFileSync(file)) : null;
+    },
+
+    keepDotPlayable(dotId, bytes) {
+      try {
+        const dir = join(dataDir, 'dotplay');
+        mkdirSync(dir, { recursive: true });
+        const tmp = join(dir, `${dotId}.tmp`);
+        writeFileSync(tmp, bytes);
+        renameSync(tmp, join(dir, `${dotId}.html`));
+        // The newest 200 are kept; an older dot is played from the family folder when it was filed there.
+        const kept = readdirSync(dir).filter((n) => /^\d+\.html$/u.test(n)).map((n) => Number(n.slice(0, -5))).sort((a, b) => a - b);
+        for (const old of kept.slice(0, Math.max(0, kept.length - 200))) rmSync(join(dir, `${old}.html`), { force: true });
+      } catch { /* a copy that could not be kept is not shown */ }
+    },
+
+    dotPlayable(dotId) {
+      const file = join(dataDir, 'dotplay', `${dotId}.html`);
       return existsSync(file) ? new Uint8Array(readFileSync(file)) : null;
     },
 

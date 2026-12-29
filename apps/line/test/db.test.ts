@@ -10,7 +10,7 @@ describe('the Line database', () => {
     for (const c of ['checkpoint_id', 'notebook_before', 'notebook_after', 'kept_json', 'where_ran']) expect(columns('moves')).toContain(c);
     for (const table of ['acts', 'calls', 'approvals']) expect(columns(table)).toContain('game_id');
     expect(columns('visitors')).toContain('last_seen_at');
-    expect((db.raw.prepare('PRAGMA user_version').get() as { user_version: number }).user_version).toBe(1);
+    expect((db.raw.prepare('PRAGMA user_version').get() as { user_version: number }).user_version).toBe(2);
     const sql = (db.raw.prepare("SELECT sql FROM sqlite_master WHERE name = 'dots'").get() as { sql: string }).sql;
     expect(sql).toContain('AUTOINCREMENT');
     db.close();

@@ -233,7 +233,7 @@ export const PATH_WORDS: Readonly<Record<string, string>> = {
 
 export function costLine(cost: { usd: number | null; turns: number; seconds: number } | null): string {
   if (!cost) return 'No cost was kept for this dot.';
-  if (cost.turns === 0) return 'No model was asked, so it cost nothing.';
+  if (cost.turns === 0) return 'It cost nothing.';
   const turns = `${cost.turns} model ${cost.turns === 1 ? 'turn' : 'turns'}, ${cost.seconds} seconds`;
   return cost.usd === null ? `${turns}. The price was not measured.` : `${turns}. About ${cost.usd.toFixed(3)} US dollars (estimate).`;
 }

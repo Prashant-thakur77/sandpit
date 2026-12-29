@@ -10,9 +10,11 @@ import { CATEGORIES } from '@sandpit/core';
 import { keepNeither, keepPair, packedWay, waySprite } from './both.js';
 import { say } from './change.js';
 import { folderView } from './folder.js';
+import { gameRoutes } from './games.js';
 import { grownUpRoutes } from './grownups.js';
 import { GuestError, LISTING, TWIN, guestState, look, reset, tryStart, twinRecover, wreck } from './guest.js';
 import { hearRoutes } from './hear.js';
+import { hoodRoutes } from './hood.js';
 import { MoveError, memoryLook, move } from './moves.js';
 import { decide, offerSprite } from './night.js';
 import { notebookRoutes } from './notebook.js';
@@ -237,6 +239,8 @@ export function createApp(world: World): Hono {
   });
 
   const helpers = { scopeOf, body, visitorOf };
+  hoodRoutes(app, world, helpers);
+  gameRoutes(app, world, helpers);
   hearRoutes(app, world, helpers);
   notebookRoutes(app, world, helpers);
   grownUpRoutes(app, world, helpers);
@@ -329,7 +333,7 @@ export function createApp(world: World): Hono {
 
   const page = async (c: Context): Promise<Response> => c.html(await readFile(join(webDir, 'index.html'), 'utf8'));
   app.get('/', page);
-  for (const path of ['/try', '/notebook', '/acts', '/grown-ups', '/proof', '/replay', '/sweater', '/dot/:id', '/watch/:alias']) app.get(path, page);
+  for (const path of ['/try', '/notebook', '/acts', '/grown-ups', '/proof', '/replay', '/sweater', '/hood', '/compare', '/dot/:id', '/watch/:alias']) app.get(path, page);
   app.get('/replay.json', async (c) => {
     const file = join(world.dataDir, 'replay.json');
     if (!existsSync(file)) return c.json({ error: 'not-found' }, 404);

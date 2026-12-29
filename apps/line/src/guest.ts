@@ -335,7 +335,11 @@ async function evidence(world: World, row: Record<string, unknown>): Promise<voi
 }
 
 /** `POST /api/wreck`: one scripted wreck on the visitor's fork and on the git twin. */
-export async function wreck(world: World, s: Scope, wreckId: string): Promise<WreckResult> {
+export function wreck(world: World, s: Scope, wreckId: string): Promise<WreckResult> {
+  return world.events.within({ scope: s.scope, sprite: s.sprite }, () => wreckRun(world, s, wreckId));
+}
+
+async function wreckRun(world: World, s: Scope, wreckId: string): Promise<WreckResult> {
   const { db } = world;
   if (!s.visitor) throw new GuestError(403, 'not-yours', line('guest-not-allowed'));
   const visitor = db.visitor(s.visitor.id) as VisitorRow;
@@ -371,7 +375,9 @@ export async function wreck(world: World, s: Scope, wreckId: string): Promise<Wr
       db.kvSet('lock.twin', JSON.stringify({ visitorId: visitor.id, head, at: world.now() } satisfies TwinState));
     }
     const before = { mine: await look(world, fork), twin: twin ? await look(world, TWIN) : null };
+    const tWreck = Date.now();
     const steps = await runWreck(world, fork, chosen);
+    world.events.emit({ kind: 'wreck', sprite: fork, ms: Date.now() - tWreck, text: `The visitor wrecked the machine (${chosen.id}): ${steps.length} commands ran on it.`, data: { wreck: chosen.id, steps: steps.length } });
     if (twin) await runWreck(world, TWIN, chosen);
     const after = { mine: await look(world, fork), twin: twin ? await look(world, TWIN) : null };
     const verdict = { mine: await playtest(world, fork), twin: twin ? await playtest(world, TWIN) : null };

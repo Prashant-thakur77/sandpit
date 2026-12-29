@@ -1,11 +1,12 @@
 // Replay recording: with SANDPIT_RECORD=1 the Line writes one guest session to SANDPIT_DATA/replay.json.
 // Kept: each stream event of a change with its time offset, moves, wrecks and what came of them,
-// the terminal listings and the line snapshots. Never kept: sound, request bodies, headers, cookies,
+// the terminal listings, the line snapshots, and the "Under the hood" events of the visit's own guest machine. Never kept: sound, request bodies, headers, cookies,
 // or the visitor's id (a fixed word stands in for it).
 // Source: the guest spec section 2.10.
 import { mkdir, rename, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import type { Hono } from 'hono';
+import { HOOD_LABELS, mayShowEvent } from '@sandpit/core';
 import type { World } from './world.js';
 
 export const REPLAY_FILE = 'replay.json';
@@ -144,6 +145,13 @@ export function recordRoutes(app: Hono, world: World): void {
   if (world.env.SANDPIT_RECORD !== '1') return;
   const recorder = createRecorder(world);
   recorders.set(world, recorder);
+  // The event feed is recorded too: the steps of this visit on its own guest machine, as a guest would see them.
+  let seen: { fork: string; since: string } | null = null;
+  world.events.subscribe((ev) => {
+    const who = recorder.visitor();
+    if (who === '' || !seen || !mayShowEvent(ev, { kind: 'guest', fork: seen.fork, since: seen.since })) return;
+    recorder.add(who, 'hood', { hood: { kind: ev.kind, label: HOOD_LABELS[ev.kind], sprite: ev.sprite, dotId: ev.dotId, run: ev.run, phase: ev.phase, ms: ev.ms, ok: ev.ok, text: ev.text, data: ev.data } });
+  });
   const answer = async (res: Response): Promise<Record<string, unknown> | null> => {
     try {
       const v: unknown = await res.clone().json();
@@ -172,7 +180,10 @@ export function recordRoutes(app: Hono, world: World): void {
     const res = c.res;
     if (isStart) {
       const got = res.ok ? await answer(res) : null;
-      if (got && typeof got.visitorId === 'string' && typeof got.fork === 'string' && got.fork !== '') recorder.start(got.visitorId, { fork: got.fork, state: got.state, left: got.left });
+      if (got && typeof got.visitorId === 'string' && typeof got.fork === 'string' && got.fork !== '') {
+        if (recorder.visitor() === '') seen = { fork: got.fork, since: world.db.visitor(got.visitorId)?.startedAt ?? world.now() };
+        recorder.start(got.visitorId, { fork: got.fork, state: got.state, left: got.left });
+      }
       return;
     }
     if (who === '' || who !== recorder.visitor()) return;

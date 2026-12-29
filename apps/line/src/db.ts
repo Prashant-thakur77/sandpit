@@ -5,6 +5,7 @@ import { createRequire } from 'node:module';
 import { dirname } from 'node:path';
 import type { DatabaseSync as Database } from 'node:sqlite';
 import { notebookHash } from '@sandpit/core';
+import type { HoodEvent } from '@sandpit/core';
 import type { ApprovalKind, ApprovalRow, ChangePath, DotKind, DotRow, DotScope, MoveHow, MoveReceipt, OrderRow, PairRow, ParkedRow, PlaytestVerdict, Where, WordRow } from '@sandpit/core';
 
 // `node:sqlite` has no name without its prefix, and some loaders drop the prefix from a static import.
@@ -42,6 +43,12 @@ CREATE TABLE pairs (id INTEGER PRIMARY KEY, game_id INTEGER NOT NULL, sentence T
 CREATE TABLE memory_docs (namespace TEXT NOT NULL, id TEXT NOT NULL, json TEXT NOT NULL, PRIMARY KEY (namespace, id));
 CREATE INDEX dots_game ON dots (game_id, seq);
 CREATE INDEX moves_game ON moves (game_id, id);
+`,
+  // The event feed of "Under the hood": one row a step, capped, oldest dropped. No sound, no key, no visitor id.
+  `
+CREATE TABLE events (id INTEGER PRIMARY KEY AUTOINCREMENT, at TEXT NOT NULL, kind TEXT NOT NULL, scope TEXT NOT NULL, sprite TEXT NOT NULL DEFAULT '',
+  dot_id INTEGER, run INTEGER, phase TEXT NOT NULL DEFAULT '', ms INTEGER, ok INTEGER NOT NULL DEFAULT 1, text TEXT NOT NULL DEFAULT '', data_json TEXT NOT NULL DEFAULT '{}');
+CREATE INDEX events_run ON events (run);
 `,
 ];
 
@@ -131,6 +138,14 @@ function toPair(r: Row): PairRow {
   };
 }
 
+function toEvent(r: Row): HoodEvent {
+  return {
+    id: r.id as number, at: r.at as string, kind: r.kind as HoodEvent['kind'], scope: r.scope as HoodEvent['scope'], sprite: r.sprite as string,
+    dotId: (r.dot_id as number | null) ?? null, run: (r.run as number | null) ?? null, phase: r.phase as string, ms: (r.ms as number | null) ?? null,
+    ok: r.ok === 1, text: r.text as string, data: parse<HoodEvent['data']>(r.data_json, {}),
+  };
+}
+
 function toVisitor(r: Row): VisitorRow {
   return {
     id: r.id as string, fork: r.fork as string, startedAt: r.started_at as string, endedAt: (r.ended_at as string | null) ?? null,
@@ -186,6 +201,13 @@ export interface Db {
   insertWord(word: string, source: WordRow['source'], at: string): void;
   parkedRows(): ParkedRow[];
   setAct(id: number, outcome: string): void;
+  /** Writes one event of the feed and drops the oldest past `cap`. Returns the event with its id. */
+  insertEvent(e: Omit<HoodEvent, 'id'>, cap: number): HoodEvent;
+  /** Events with an id above `id`, oldest earliest, at most `limit`. With `newest` the newest `limit` of them. */
+  eventsSince(id: number, limit: number, newest?: boolean): HoodEvent[];
+  eventsOfRun(run: number): HoodEvent[];
+  eventCount(): number;
+  dotCount(): number;
   memoryStore(): { get(ns: string, id: string): string | undefined; put(ns: string, id: string, json: string): void; delete(ns: string, id: string): void; list(ns: string): { id: string; json: string }[] };
 }
 
@@ -274,7 +296,13 @@ export function openDb(file: string): Db {
       return db.game(Number(res.lastInsertRowid)) as GameRow;
     },
     game(id) { const r = one('SELECT * FROM games WHERE id = ?', id); return r ? toGame(r) : null; },
-    gameByAlias(alias) { const r = one('SELECT * FROM games WHERE alias = ? ORDER BY id DESC LIMIT 1', alias); return r ? toGame(r) : null; },
+    gameByAlias(alias) {
+      // The game a child picked in "My games" is their game; with no pick it is the newest one.
+      const picked = Number(db.kvGet(`activegame:${alias}`) ?? '0');
+      const chosen = picked > 0 ? one('SELECT * FROM games WHERE id = ? AND alias = ?', picked, alias) : undefined;
+      const r = chosen ?? one('SELECT * FROM games WHERE alias = ? ORDER BY id DESC LIMIT 1', alias);
+      return r ? toGame(r) : null;
+    },
     games() { return all('SELECT * FROM games ORDER BY id').map(toGame); },
     setGame(id, fields) { update('games', { sprite: 'sprite', currentDot: 'current_dot', name: 'name' }, id, fields); if (fields.currentDot === null) run('UPDATE games SET current_dot = NULL WHERE id = ?', id); },
     insertDot(d) {
@@ -377,6 +405,22 @@ export function openDb(file: string): Db {
       return all('SELECT * FROM parked ORDER BY id').map((r) => ({ id: r.id as number, gameId: r.game_id as number, sentence: r.sentence as string, createdAt: r.created_at as string, status: r.status as ParkedRow['status'], nightDot: (r.night_dot as number | null) ?? null }));
     },
     setAct(id, outcome) { run('UPDATE acts SET outcome = ? WHERE id = ?', outcome, id); },
+    insertEvent(e, cap) {
+      const res = run('INSERT INTO events (at, kind, scope, sprite, dot_id, run, phase, ms, ok, text, data_json) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
+        e.at, e.kind, e.scope, e.sprite, e.dotId, e.run, e.phase, e.ms, e.ok ? 1 : 0, e.text, JSON.stringify(e.data));
+      const id = Number(res.lastInsertRowid);
+      if (id > cap) run('DELETE FROM events WHERE id <= ?', id - cap);
+      return { ...e, id };
+    },
+    eventsSince(id, limit, newest = false) {
+      const rows = newest
+        ? all('SELECT * FROM events WHERE id > ? ORDER BY id DESC LIMIT ?', id, limit).reverse()
+        : all('SELECT * FROM events WHERE id > ? ORDER BY id LIMIT ?', id, limit);
+      return rows.map(toEvent);
+    },
+    eventsOfRun(runId) { return all('SELECT * FROM events WHERE run = ? ORDER BY id', runId).map(toEvent); },
+    eventCount() { return Number(one('SELECT COUNT(*) AS n FROM events')?.n ?? 0); },
+    dotCount() { return Number(one('SELECT COUNT(*) AS n FROM dots')?.n ?? 0); },
     memoryStore() {
       return {
         get: (ns, id) => one('SELECT json FROM memory_docs WHERE namespace = ? AND id = ?', ns, id)?.json as string | undefined,

@@ -12,7 +12,7 @@ import { buildCommitCommand } from '@sandpit/core';
 import type { ForwardMode, PlanDot, GoBackTarget, JumpDecision, MemoryHit, MoveHow, MoveReceipt, PlaytestVerdict, SayEvent } from '@sandpit/core';
 import { unpackPlayable } from '@sandpit/kit/schema';
 import type { DotFull } from './db.js';
-import { currentDot, gameSha, lineDots, pitState, playtest } from './scope.js';
+import { currentDot, gameSha, lineDots, pitState, playtest, rememberDot } from './scope.js';
 import type { Scope } from './scope.js';
 import type { World } from './world.js';
 
@@ -183,8 +183,10 @@ export async function landFiles(world: World, s: Scope, sprite: string, files: r
     world.db.kvSet(`at:${sprite}`, String(id));
     const sha = gameSha(state);
     if (sha) world.db.kvSet(`sha:${id}`, sha);
+    rememberDot(world, id, state);
     return made;
   });
+  world.events.emit({ kind: 'dot', sprite, dotId: id, ok: verdict.works, ms: dot.msTotal, text: `Dot ${dot.seq}${verdict.works ? '' : ' (broken)'}: ${sentence}`, data: { seq: dot.seq, works: verdict.works, files: files.length } });
   return { dot, verdict };
 }
 
@@ -214,7 +216,7 @@ function forwardMode(world: World): ForwardMode {
  * Runs one move. The caller holds the scope's lock.
  * Throws MoveError with the child's words when the move cannot start or could not be done.
  */
-export async function moveLocked(world: World, s: Scope, input: MoveInput, step: Step = () => {}): Promise<MoveReceipt> {
+async function moveSteps(world: World, s: Scope, input: MoveInput, step: Step): Promise<MoveReceipt> {
   const t0 = Date.now();
   const { db, driver } = world;
   const dots = lineDots(world, s);
@@ -264,7 +266,7 @@ export async function moveLocked(world: World, s: Scope, input: MoveInput, step:
     verdict = await playtest(world, working);
   } else if (plan.kind === 'restore') {
     if (plan.forkAhead && current) {
-      const other = `${world.pitName()}-ahead`;
+      const other = aheadName(world, s.game.id);
       step('I am keeping your newest one before I go back.');
       try {
         if (await driver.get(other)) await driver.destroy(other);
@@ -408,14 +410,40 @@ export async function moveLocked(world: World, s: Scope, input: MoveInput, step:
 }
 
 /** One move, with the scope's lock. A second move or a move during a change is refused, not queued. */
-export async function move(world: World, s: Scope, input: MoveInput, step?: Step): Promise<MoveReceipt> {
-  const release = await world.lock(s.scope, 'move');
-  if (!release) throw busyError();
+export function move(world: World, s: Scope, input: MoveInput, step?: Step): Promise<MoveReceipt> {
+  return world.events.within({ scope: s.scope, sprite: s.sprite }, async () => {
+    const release = await world.lock(s.scope, 'move');
+    if (!release) throw busyError();
+    try {
+      return await moveLocked(world, s, input, step);
+    } finally {
+      release();
+      await clearCarry(world);
+    }
+  });
+}
+
+/** The machine that keeps a game's newest dot while the line is pulled back. Each game has its own. */
+export function aheadName(world: World, gameId: number): string {
+  return `${world.db.kvGet(`base:${gameId}`) ?? world.pitName()}-ahead`;
+}
+
+/** One move, start to finish, with what came of it written to the feed. The caller holds the scope's lock. */
+export async function moveLocked(world: World, s: Scope, input: MoveInput, step: Step = () => {}): Promise<MoveReceipt> {
+  const t0 = Date.now();
+  const from = s.sprite;
   try {
-    return await moveLocked(world, s, input, step);
-  } finally {
-    release();
-    await clearCarry(world);
+    const receipt = await moveSteps(world, s, input, step);
+    const dot = world.db.dot(receipt.toDot);
+    world.events.emit({
+      kind: 'go-back', sprite: from, dotId: receipt.toDot, ms: Date.now() - t0, ok: receipt.verdict.works,
+      text: `Went ${input.how === 'forward' ? 'forward' : 'back'} to dot ${dot?.seq ?? receipt.toDot} (${input.how}). ${receipt.restored ? 'The whole machine was restored.' : receipt.switched ? 'The other machine was started.' : receipt.scope === 'files' ? 'The files were brought back.' : 'The machine was already there.'}`,
+      data: { how: input.how, restored: receipt.restored, switched: receipt.switched, bootChanged: receipt.bootChanged, notebookUnchanged: receipt.notebookUnchanged, msToPlaying: receipt.msToPlaying, where: receipt.where },
+    });
+    return receipt;
+  } catch (err) {
+    world.events.emit({ kind: 'go-back', sprite: from, ms: Date.now() - t0, ok: false, text: `The move (${input.how}) could not be done${err instanceof MoveError ? `: ${err.code}` : ''}.`, data: { how: input.how } });
+    throw err;
   }
 }
 
@@ -483,6 +511,13 @@ export async function memoryLook(world: World, s: Scope, phrase: string, mode: '
   const decision = confirmIfBroken(decideJump(hits), (id) => dots.get(id)?.works ?? false);
   // "Already there" just when the dot the line is at was itself a good match.
   const alreadyThere = here !== null && onLine[0]?.dotId === here && decideJump(onLine).kind !== 'none';
+  // The search and its ranks, as code read them. The phrase is cleaned and cut by the feed.
+  const top = hits.slice(0, 3).map((h) => `dot ${dots.get(h.dotId)?.seq ?? h.dotId} (keyword ${h.ranks.keyword ?? '-'}, dense ${h.ranks.dense ?? '-'}, fused ${h.fusedRank})`).join('; ');
+  world.events.emit({
+    kind: 'memory', sprite: s.sprite, scope: s.scope, ms: found.ms,
+    text: hits.length === 0 ? `Searched memory for "${cleaned}". Nothing was found.` : `Searched memory for "${cleaned}". Best: ${top}.`,
+    data: { op: 'search', mode, hits: hits.length, decision: decision.kind, standIn: found.standIn, topKeyword: hits[0]?.ranks.keyword ?? null, topDense: hits[0]?.ranks.dense ?? null, topFused: hits[0]?.fusedRank ?? null },
+  });
   return { phrase, cleaned, hits, decision, alreadyThere, ms: found.ms, standIn: found.standIn, ...(found.raw !== undefined ? { raw: found.raw } : {}) };
 }
 

@@ -82,6 +82,7 @@ function cache<T>(store: WeakMap<World, Map<string, T>>, world: World): Map<stri
 /** Runs the play-test on a machine. A pit that does not answer is a verdict, not an exception. */
 export async function playtest(world: World, sprite: string, keys?: unknown[]): Promise<PlaytestVerdict> {
   let verdict: PlaytestVerdict;
+  const t0 = Date.now();
   try {
     verdict = await world.pit.playtest(sprite, keys);
   } catch (err) {
@@ -89,7 +90,20 @@ export async function playtest(world: World, sprite: string, keys?: unknown[]): 
     verdict = NO_ANSWER;
   }
   cache(verdicts, world).set(sprite, verdict);
+  // The verdict goes to the feed as the play-test gave it: a failed one is written as failed.
+  world.events.emit({
+    kind: 'playtest', sprite, ms: Date.now() - t0, ok: verdict.works === true, phase: 'play-test',
+    text: verdict.works === true ? 'The play-test passed.' : `The play-test failed: ${verdict.reason}.`,
+    data: { reason: verdict.reason, movedPx: verdict.movedPx, hashChanges: verdict.hashChanges, checkedBuild: verdict.checkedBuild },
+  });
   return verdict;
+}
+
+/** Keeps the settings and the file list of a dot on the Line, for "Look inside" and for comparing two dots. */
+export function rememberDot(world: World, dotId: number, state: PitState | null): void {
+  if (!state) return;
+  world.db.kvSet(`game:${dotId}`, JSON.stringify(state.game));
+  world.db.kvSet(`files:${dotId}`, JSON.stringify(state.files.slice(0, 400)));
 }
 
 export async function lastVerdict(world: World, sprite: string, fresh = false): Promise<PlaytestVerdict> {

@@ -87,6 +87,13 @@ describe('recording a guest visit', () => {
     expect(kinds.filter((k) => k === 'line').length).toBeGreaterThanOrEqual(2);
     expect(kinds.slice(0, 3)).toEqual(['start', 'line', 'terminal']);
 
+    // The feed of the guest's own machine is kept beside the steps, with no visitor id and nothing of the child's machine.
+    const hood = r.events.filter((e) => e.kind === 'hood').map((e) => (e as unknown as { hood: { kind: string; sprite: string; text: string } }).hood);
+    expect(hood.map((h) => h.kind)).toEqual(expect.arrayContaining(['sentence', 'playtest', 'dot', 'wreck']));
+    expect(hood.every((h) => h.sprite === '' || h.sprite.startsWith('guest-'))).toBe(true);
+    expect(JSON.stringify(hood)).not.toContain(visitor);
+    expect(JSON.stringify(hood)).not.toContain('pit-');
+
     // Every stream event of the change, in order, each with its time offset.
     const say = r.events.filter((e) => e.kind === 'say').map((e) => (e.event as { type: string }).type);
     expect(say[0]).toBe('heard');

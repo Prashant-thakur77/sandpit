@@ -3,7 +3,7 @@
 import {
   FILTER_HEARD_TEXT, MAX_OPS_MODEL, acceptWord, actText, activeOrder, afterModel, budgetFor, causeOfSchemaErrors, causeOfVerdict, checkFilter, checkPatch,
   consentAllows, cost, createMeter, deletePreCheckpoint, dotCheckpoint, dotColor, errorText, filterOk, guestMay, guestSentence, isBig, isLooksChange,
-  lastWorkingBefore, line, parseQuickAnswer, preCheckpoint, publishAsk, quickPrompt, readBack, reviewFor, rulePath, sameGame, shouldFire, shouldGoBack,
+  lastWorkingBefore, line, parseQuickAnswer, pathWhy, preCheckpoint, publishAsk, quickPrompt, readBack, reviewFor, rulePath, sameGame, shouldFire, shouldGoBack,
   siteAsk, sortAs, sortSentence, sorterPrompt, stepText, summarise, tellRateWait, viewDots,
 } from '@sandpit/core';
 import type {
@@ -16,7 +16,7 @@ import { useDrawing } from './folder.js';
 import { MoveError, dropAhead, memoryGoBack, moveLocked, reconcile, targetDot } from './moves.js';
 import { PitError } from './pit.js';
 import type { PitState } from './pit.js';
-import { currentDot, gameSha, lineDots, pitState, playtest, readGame } from './scope.js';
+import { currentDot, gameSha, lineDots, pitState, playtest, readGame, rememberDot } from './scope.js';
 import type { Scope } from './scope.js';
 import { speakable } from './spoken.js';
 import type { World } from './world.js';
@@ -56,6 +56,7 @@ export async function fileDot(world: World, s: Scope, dot: DotFull, playable: Ui
   const record: { memory: { tries: number; ok: boolean }; folder: { tries: number; ok: boolean; error?: string } } = { memory: { tries: 0, ok: false }, folder: { tries: 0, ok: false } };
   for (let i = 0; i < 3 && !record.memory.ok; i += 1) {
     record.memory.tries += 1;
+    const t0 = Date.now();
     try {
       await world.connectors.memory.upsert(s.namespace, {
         id: `${s.namespace}-${dot.id}`, dotId: dot.id, sentence: dot.sentence, summary: dot.summary, caption: dot.caption,
@@ -63,22 +64,29 @@ export async function fileDot(world: World, s: Scope, dot: DotFull, playable: Ui
       });
       world.db.setDot(dot.id, { indexed: true });
       record.memory.ok = true;
+      world.events.emit({ kind: 'memory', dotId: dot.id, phase: 'after', ms: Date.now() - t0, text: 'Wrote the dot into memory, so it can be found by what was said.', data: { op: 'upsert' } });
     } catch {
+      world.events.emit({ kind: 'memory', dotId: dot.id, phase: 'after', ms: Date.now() - t0, ok: false, text: 'The dot could not be written into memory. It will be tried again.', data: { op: 'upsert', tries: record.memory.tries } });
       await sleep(100 * (i + 1));
     }
   }
   if (playable === null) record.folder.error = 'not-packed';
   for (let i = 0; i < 3 && !record.folder.ok && playable !== null; i += 1) {
     record.folder.tries += 1;
+    const t0 = Date.now();
     try {
       const filed = await world.connectors.folder.fileDot(s.game.name, dot.id, dot.sentence, playable);
       world.db.setDot(dot.id, { folderFileId: filed.fileId, folderVersion: filed.version });
       record.folder.ok = true;
+      world.events.emit({ kind: 'folder', dotId: dot.id, phase: 'after', ms: Date.now() - t0, text: `Put the playable game in the family folder as version ${filed.version}.`, data: { op: 'upload', version: filed.version, bytes: playable.byteLength } });
     } catch (err) {
+      world.events.emit({ kind: 'folder', dotId: dot.id, phase: 'after', ms: Date.now() - t0, ok: false, text: 'The upload to the family folder failed. It will be tried again.', data: { op: 'upload', tries: record.folder.tries } });
       record.folder.error = err instanceof Error ? err.name : 'failed';
       await sleep(100 * (i + 1));
     }
   }
+  // A copy of this dot's game stays on the Line, so two dots can be played side by side.
+  if (playable !== null) world.keepDotPlayable(dot.id, playable);
   // The Line keeps its own copy of the child's newest working game, for the watch page.
   if (playable !== null && s.scope === 'me') await world.keepPlayable(s.game.id, dot.id, playable).catch(() => undefined);
   // What is still missing is retried by the nightly tidy-up and shown as "not filed yet".
@@ -176,11 +184,25 @@ export async function buildOn(world: World, input: BuildInput): Promise<BuildRes
   let patch: JsonPatch | null = null;
   let summary = '';
   let failure: ErrorCause | null = null;
+  const tPath = Date.now();
+  const told = (took: ChangePath | null, tookOver = false): void => {
+    world.events.emit({
+      kind: 'path', sprite, dotId, phase: 'change', ms: Date.now() - tPath, ok: took !== null,
+      text: took === null ? 'No path could make this change.' : `Path: ${took}. ${pathWhy(took, { ruleMatched: input.rule !== null, hasModel, tookOver })}`,
+      data: { path: took, why: took === null ? '' : pathWhy(took, { ruleMatched: input.rule !== null, hasModel, tookOver }), takeover: tookOver },
+    });
+  };
 
   const builder = async (): Promise<void> => {
     const done = await pit.build(sprite, { sentence: (input.builderSentence ?? sentence).slice(0, 200), dotId, budget: spend.meter.left(), notebookWords: input.words }, (ev) => {
-      if (ev.type === 'step') step(ev.text);
+      if (ev.type === 'step') { step(ev.text); world.events.emit({ kind: 'builder-turn', sprite, dotId, phase: 'change', text: ev.text }); }
+      else if (ev.type === 'tool') world.events.emit({ kind: 'builder-turn', sprite, dotId, phase: 'change', ms: ev.ms, text: `The builder used its ${ev.name} tool.`, data: { tool: ev.name } });
       else if (ev.type === 'blocked' && typeof ev.host === 'string') input.onBlocked?.(ev.host);
+    });
+    world.events.emit({
+      kind: 'builder-turn', sprite, dotId, phase: 'change', ms: done.seconds * 1000, ok: done.ok,
+      text: done.ok ? `The builder finished in ${done.turns} turns.` : `The builder stopped after ${done.turns} turns${done.reason ? `: ${done.reason}` : ''}.`,
+      data: { turns: done.turns, usd: done.measured === false ? null : done.usd, reason: done.reason ?? null },
     });
     for (let i = 0; i < done.turns; i += 1) spend.meter.turn(done.seconds / Math.max(1, done.turns), done.usd / Math.max(1, done.turns));
     if (done.measured === false) spend.measured = false;
@@ -234,16 +256,19 @@ export async function buildOn(world: World, input: BuildInput): Promise<BuildRes
     step(stepText({ kind: 'phase', name: 'builder-start' }));
     await builder();
   }
-  if (path === null) return { ok: false, cause: failure ?? { code: hasModel ? 'budget-turns' : 'no-model' } };
+  if (path === null) { told(null); return { ok: false, cause: failure ?? { code: hasModel ? 'budget-turns' : 'no-model' } }; }
+  told(path);
 
   // 6. The play-test decides whether it works. A failed rule or quick change gets the builder once.
   step(stepText({ kind: 'phase', name: 'playtest' }));
   let verdict = await playtest(world, sprite);
   if (!verdict.works && (path as ChangePath) !== 'builder' && hasModel && spend.meter.over() === null) {
     step(stepText({ kind: 'phase', name: 'takeover' }));
+    const tOver = Date.now();
     try {
       await builder();
     } catch { /* the verdict below says what is true */ }
+    world.events.emit({ kind: 'path', sprite, dotId, phase: 'change', ms: Date.now() - tOver, text: `The play-test failed, so the builder had one more go. ${pathWhy(path as ChangePath, { ruleMatched: input.rule !== null, hasModel, tookOver: true })}`, data: { path, why: pathWhy(path as ChangePath, { ruleMatched: input.rule !== null, hasModel, tookOver: true }), takeover: true } });
     verdict = await playtest(world, sprite);
   }
   return { ok: true, path: path as ChangePath, patch, summary, verdict };
@@ -260,12 +285,16 @@ export interface DotSpec {
 export async function saveDot(world: World, s: Scope, spec: DotSpec): Promise<DotFull | null> {
   const { db } = world;
   const checkpointId = dotCheckpoint(spec.id);
-  if (!(await checkpointWithRetry(world, spec.sprite, checkpointId, spec.sentence.slice(0, 100), 3))) return null;
+  const tSave = Date.now();
+  const saved = await checkpointWithRetry(world, spec.sprite, checkpointId, spec.sentence.slice(0, 100), 3);
+  world.events.emit({ kind: 'save-after', sprite: spec.sprite, dotId: spec.id, phase: 'save-after', ms: Date.now() - tSave, ok: saved, text: saved ? `Saved the whole machine as ${checkpointId}, after the change.` : 'The save after the change could not be taken, so there is no dot.', data: { save: checkpointId } });
+  if (!saved) return null;
   const after = await pitState(world, spec.sprite);
   const before = lineDots(world, s);
   const used = spec.spend?.meter.used() ?? { turns: 0, seconds: 0, usd: 0 };
   const measured = spec.spend?.measured ?? true;
-  return db.tx(() => {
+  const dot = db.tx(() => {
+    rememberDot(world, spec.id, after);
     const made = db.insertDot({
       id: spec.id, gameId: s.game.id, seq: Math.max(0, ...before.map((d) => d.seq)) + 1, kind: spec.kind, sentence: spec.sentence, heardRaw: spec.heardRaw, path: spec.path,
       summary: spec.summary, works: spec.verdict.works, verdict: spec.verdict, holderSprite: spec.sprite, checkpointId, scope: 'machine', parentDot: spec.parent,
@@ -285,6 +314,12 @@ export async function saveDot(world: World, s: Scope, spec: DotSpec): Promise<Do
     }
     return made;
   });
+  world.events.emit({
+    kind: 'dot', sprite: spec.sprite, dotId: dot.id, phase: 'after', ms: dot.msTotal, ok: dot.works,
+    text: `Dot ${dot.seq}${dot.works ? '' : ' (broken)'}: ${dot.sentence}`,
+    data: { seq: dot.seq, path: dot.path, usd: measured ? used.usd : null, turns: used.turns, works: dot.works },
+  });
+  return dot;
 }
 
 /**
@@ -353,27 +388,43 @@ export async function changeLocked(world: World, s: Scope, sentence: string, hea
   };
 
   // 3. Budget for this scope.
+  const tBudget = Date.now();
   if (s.visitor && s.counted) {
     const visitor = db.visitor(s.visitor.id) ?? s.visitor;
     const may = guestMay('change', visitor, world.now());
-    if (!may.ok) return stop(may.childText);
+    if (!may.ok) {
+      world.events.emit({ kind: 'budget', phase: 'budget', ms: Date.now() - tBudget, ok: false, text: 'The visit has used up what it may do, so the change did not start.' });
+      return stop(may.childText);
+    }
   }
+  const allowed = budgetFor(s.visitor ? 'guest' : 'me');
+  world.events.emit({ kind: 'budget', phase: 'budget', ms: Date.now() - tBudget, text: `This change may use up to ${allowed.turns} model turns, ${allowed.seconds} seconds and ${allowed.usd} US dollars.`, data: { turns: allowed.turns, seconds: allowed.seconds, usd: allowed.usd } });
   const planned = opts.plan ?? await planChange(world, s, sentence);
   if ('error' in planned) return stop(planned.error);
   const { game, rule, spend } = planned;
   const hasModel = world.connectors.model.available();
+  // A sentence with more than one meaning: nothing is changed, and the meanings are shown as buttons to pick from.
+  if (rule?.review && rule.review.options.length > 0) {
+    world.events.emit({ kind: 'path', phase: 'change', ok: true, text: 'The sentence could mean more than one thing, so a choice was shown. Nothing was changed.', data: { review: true, options: rule.review.options.length } });
+    emit({ type: 'review', question: rule.review.question, options: rule.review.options.map((o) => ({ label: o.label, say: { text: o.say, as: 'change' } })) });
+    return { dot: null, error: rule.review.question };
+  }
   if (rule?.note !== undefined) return stop(rule.childText ?? childError({ code: rule.note }, game));
   if (!rule && !hasModel) return stop(childError({ code: 'no-model' }, game));
 
   // 4. Save before the change.
   const id = db.nextDotId();
+  world.events.setDot(id);
   const pre = preCheckpoint(id);
   const takePre = opts.pre !== false;
   if (takePre) {
     await opts.beforeSave?.();
     step(stepText({ kind: 'phase', name: 'pre-checkpoint' }));
     tellWait(world, step);
-    if (!(await checkpointWithRetry(world, s.sprite, pre, `before: ${sentence.slice(0, 100)}`, 1))) return stop(childError({ code: 'checkpoint-failed' }, game));
+    const tPre = Date.now();
+    const savedPre = await checkpointWithRetry(world, s.sprite, pre, `before: ${sentence.slice(0, 100)}`, 1);
+    world.events.emit({ kind: 'save-before', phase: 'save-before', ms: Date.now() - tPre, ok: savedPre, text: savedPre ? `Saved the whole machine as ${pre}, before the change.` : 'The save before the change could not be taken, so the change did not start.', data: { save: pre } });
+    if (!savedPre) return stop(childError({ code: 'checkpoint-failed' }, game));
   }
   // A change that is cut short is found by this note when the Line starts again.
   db.kvSet(pendingKey(s.sprite), JSON.stringify({ scope: s.scope, sprite: s.sprite, gameId: s.game.id, dotId: id, sentence, at: world.now() } satisfies PendingChange));
@@ -540,7 +591,12 @@ function setOrder(world: World, pending: Extract<Pending, { kind: 'order' }>): '
 }
 
 /** `POST /api/say`: one sentence in, a stream of events out. Never throws; the last event is `done`. */
-export async function say(world: World, s: Scope, input: SayInput, send: Emit): Promise<void> {
+export function say(world: World, s: Scope, input: SayInput, send: Emit): Promise<void> {
+  // Every step of this sentence is written to the feed as one run.
+  return world.events.within({ scope: s.scope, sprite: s.sprite }, () => sayRun(world, s, input, send));
+}
+
+async function sayRun(world: World, s: Scope, input: SayInput, send: Emit): Promise<void> {
   const { db } = world;
   const text = input.text ?? '';
   // Lines that may be read aloud are noted as they go out.
@@ -562,7 +618,10 @@ export async function say(world: World, s: Scope, input: SayInput, send: Emit): 
       return;
     }
     // 1. The filter comes before everything, and a refused sentence is not kept or shown.
+    const tFilter = Date.now();
     const filtered = checkFilter(text);
+    world.events.emit({ kind: 'sentence', phase: 'filter', text: filtered.ok ? text : FILTER_HEARD_TEXT, data: { typed: input.heardRaw === undefined } });
+    world.events.emit({ kind: 'filter', phase: 'filter', ms: Date.now() - tFilter, ok: filtered.ok, text: filtered.ok ? 'No personal detail was found in it.' : 'A personal detail was found. The sentence was not kept.' });
     if (!filtered.ok) {
       emit({ type: 'heard', text: FILTER_HEARD_TEXT });
       emit({ type: 'refused', why: filtered.childText });
@@ -582,6 +641,7 @@ export async function say(world: World, s: Scope, input: SayInput, send: Emit): 
     }
     try {
       // 2. Sort. Rules lead; a model is asked when the rules are unsure; still unsure is a review.
+      const tSort = Date.now();
       const sess = session(world, s.scope);
       const read = await readGame(world, s.sprite);
       const dots = lineDots(world, s);
@@ -603,7 +663,13 @@ export async function say(world: World, s: Scope, input: SayInput, send: Emit): 
       let sorted: SortResult = pendingLive && typeof input.choice === 'number'
         ? { kind: 'answer', yes: input.choice === 0 }
         : input.as ? sortAs(text, input.as, ctx) : sortSentence(text, ctx);
+      const askedModel = sorted.kind === 'unsure';
       if (sorted.kind === 'unsure') sorted = await sortWithModel(world, text, ctx, sorted.candidates);
+      world.events.emit({
+        kind: 'sort', phase: 'sort', ms: Date.now() - tSort, ok: sorted.kind !== 'empty' && sorted.kind !== 'too-long',
+        text: sorted.kind === 'sorted' ? `Sorted as "${sorted.slots.as}" (${sorted.why}).` : sorted.kind === 'review' ? 'Code was not sure what was meant, so it asked.' : sorted.kind === 'answer' ? `Read as the answer ${sorted.yes ? 'yes' : 'no'} to what was asked.` : sorted.kind === 'pick' ? 'Read as a pick between the two ways.' : 'The sentence could not be sorted.',
+        data: { as: sorted.kind === 'sorted' ? sorted.slots.as : sorted.kind, by: askedModel ? 'rules, then a model' : 'rules' },
+      });
 
       if (sorted.kind === 'empty') { emit({ type: 'error', childText: line('review-hint') }); return; }
       if (sorted.kind === 'too-long') { emit({ type: 'error', childText: sorted.childText }); return; }
